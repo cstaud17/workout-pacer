@@ -1,24 +1,16 @@
 import { AppStatus } from './components/AppStatus';
 import { useRoute } from './components/navigation';
-import { secondaryButton } from './components/ui';
-import { formatNextUp } from './core/nextUp';
-import { formatRoute, type Route } from './core/route';
+import type { Route } from './core/route';
 import { ExerciseForm } from './features/exercises/ExerciseForm';
 import { ExerciseList } from './features/exercises/ExerciseList';
 import { ExerciseView } from './features/exercises/ExerciseView';
 import { ImportGuide } from './features/exercises/ImportGuide';
-
-function Home() {
-  return (
-    <>
-      <header className="text-sm font-medium text-slate-400">Workout Pacer</header>
-      <main className="flex flex-1 items-center justify-center">
-        <h1 className="text-center text-4xl font-bold">{formatNextUp()}</h1>
-      </main>
-      <a href={formatRoute({ name: 'exercises' })} className={secondaryButton}>Exercises</a>
-    </>
-  );
-}
+import { Home } from './features/templates/Home';
+import { SplitForm } from './features/templates/SplitForm';
+import { SplitView } from './features/templates/SplitView';
+import { TemplateForm } from './features/templates/TemplateForm';
+import { TemplateList } from './features/templates/TemplateList';
+import { TemplateView } from './features/templates/TemplateView';
 
 function renderScreen(route: Route) {
   switch (route.name) {
@@ -34,6 +26,20 @@ function renderScreen(route: Route) {
       return <ExerciseView key={route.id} id={route.id} />;
     case 'exercise-edit':
       return <ExerciseForm key={route.id} id={route.id} />;
+    case 'workouts':
+      return <TemplateList />;
+    case 'template-new':
+      return <TemplateForm key="new" />;
+    case 'template':
+      return <TemplateView key={route.id} id={route.id} />;
+    case 'template-edit':
+      return <TemplateForm key={route.id} id={route.id} />;
+    case 'split-new':
+      return <SplitForm key="new" />;
+    case 'split':
+      return <SplitView key={route.id} id={route.id} />;
+    case 'split-edit':
+      return <SplitForm key={route.id} id={route.id} />;
   }
 }
 

@@ -8,11 +8,14 @@ export const secondaryButton = `${buttonBase} bg-slate-800 text-slate-100 active
 /** text-base (16px) keeps iPhones from zooming in on focus. */
 export const inputClass =
   'block min-h-12 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-50 placeholder:text-slate-500';
+export const cardClass = 'block min-h-14 rounded-2xl bg-slate-900 px-4 py-3 active:bg-slate-800';
 export const summaryClass = 'flex min-h-12 cursor-pointer items-center text-slate-300 after:ml-2 after:content-["▾"]';
+
+const backClass = '-ml-1 inline-flex min-h-12 items-center pr-4 text-emerald-400';
 
 interface ScreenProps {
   title: string;
-  back: { route: Route; label: string };
+  back: { label: string } & ({ route: Route } | { onClick: () => void });
   children: ReactNode;
   /** Primary actions, kept at the bottom of the screen. */
   actions?: ReactNode;
@@ -22,9 +25,11 @@ export function Screen({ title, back, children, actions }: ScreenProps) {
   return (
     <>
       <header>
-        <a href={formatRoute(back.route)} className="-ml-1 inline-flex min-h-12 items-center pr-4 text-emerald-400">
-          ‹ {back.label}
-        </a>
+        {'route' in back ? (
+          <a href={formatRoute(back.route)} className={backClass}>‹ {back.label}</a>
+        ) : (
+          <button type="button" onClick={back.onClick} className={backClass}>‹ {back.label}</button>
+        )}
         <h1 className="break-words text-2xl font-bold">{title}</h1>
       </header>
       <main className="flex-1 space-y-5 py-4">{children}</main>
@@ -79,6 +84,25 @@ export function Chips({ label, options, selected, onToggle }: ChipsProps) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+interface OrderButtonsProps {
+  name: string;
+  first: boolean;
+  last: boolean;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}
+
+export function OrderButtons({ name, first, last, onMove, onRemove }: OrderButtonsProps) {
+  const style = 'min-h-12 rounded-xl bg-slate-800 text-slate-100 active:bg-slate-700 disabled:opacity-30';
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <button type="button" className={style} aria-label={`Move ${name} up`} disabled={first} onClick={() => onMove(-1)}>↑</button>
+      <button type="button" className={style} aria-label={`Move ${name} down`} disabled={last} onClick={() => onMove(1)}>↓</button>
+      <button type="button" className={style} aria-label={`Remove ${name}`} onClick={onRemove}>Remove</button>
     </div>
   );
 }

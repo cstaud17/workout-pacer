@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { ErrorNote, Field, inputClass, secondaryButton } from '../../components/ui';
+import { formatEstimate } from '../../core/estimate';
+import { formatNextUp } from '../../core/nextUp';
+import { formatRoute } from '../../core/route';
+import { findNext } from '../../core/split';
+import { formatTarget } from '../../core/template';
+import { setNextIndex } from '../../db/splits';
+import { loadPlan } from '../../db/templates';
+import { useLiveQuery } from '../../db/useLiveQuery';
+
+export function Home() {
+  const { data, error } = useLiveQuery(loadPlan);
+  const [actionError, setActionError] = useState('');
+  const next = data && findNext(data.splits, data.templates);
+  const exerciseNames = new Map(data?.exercises.map((exercise) => [exercise.id, exercise.name]));
+  const templates = new Map(data?.templates.map((template) => [template.id, template]));
+
+  const changeNext = (index: number) => {
+    if (!next) return;
+    setActionError('');
+    setNextIndex(next.split.id, index).catch((e: unknown) => setActionError(String(e)));
+  };
+
+  return (
+    <>
+      <header className="text-sm font-medium text-slate-400">Workout Pacer</header>
+      <main className="flex flex-1 flex-col justify-center space-y-4 py-6">
+        <h1 className="break-words text-center text-4xl font-bold">{formatNextUp(next?.template.name)}</h1>
+        {(error || actionError) && <ErrorNote>{error || actionError}</ErrorNote>}
+        {data && !next && (
+          <p className="text-center text-slate-400">
+            {data.templates.length === 0
+              ? 'Create a workout, then put it in a split.'
+              : 'Create a split, or make one active, under Workouts.'}
+          </p>
+        )}
+        {next && (
+          <>
+            <p className="text-center text-slate-300">
+              {next.split.name} · {formatEstimate(next.template.items)}
+            </p>
+            <ol className="space-y-1 rounded-2xl bg-slate-900 p-4">
+              {next.template.items.map((item) => (
+                <li key={item.id} className="flex justify-between gap-4">
+                  <span className="min-w-0 break-words">{exerciseNames.get(item.exerciseId) ?? 'Missing exercise'}</span>
+                  <span className="shrink-0 text-sm text-slate-400">{formatTarget(item)}</span>
+                </li>
+              ))}
+            </ol>
+            <Field label="Change next">
+              <select className={inputClass} value={next.index} onChange={(e) => changeNext(Number(e.target.value))}>
+                {next.split.templateIds.map((id, i) => {
+                  const template = templates.get(id);
+                  if (!template || template.archived) return null;
+                  return <option key={i} value={i}>{i + 1}. {template.name}</option>;
+                })}
+              </select>
+            </Field>
+          </>
+        )}
+      </main>
+      <nav className="grid grid-cols-2 gap-3">
+        <a href={formatRoute({ name: 'workouts' })} className={secondaryButton}>Workouts</a>
+        <a href={formatRoute({ name: 'exercises' })} className={secondaryButton}>Exercises</a>
+      </nav>
+    </>
+  );
+}

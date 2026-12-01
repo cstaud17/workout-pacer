@@ -128,6 +128,8 @@ TemplateItem {
   exerciseId: string; sets: number;
   repMin?: number; repMax?: number;
   workSec?: number;          // optional work timer (timed sets)
+  distance?: number;         // target, always meters (shown in yards)
+  perSide?: boolean;         // targets are per side
   restSec: number;
   priority: 'core' | 'optional';
   supersetGroup?: string;    // items sharing a group alternate

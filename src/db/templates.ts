@@ -1,0 +1,49 @@
+import { duplicateMessage, findByName } from '../core/exercise';
+import { duplicateTemplate, type TemplateFields } from '../core/template';
+import type { Exercise, Split, Template } from '../core/types';
+import { db } from './db';
+
+export interface Plan {
+  exercises: Exercise[];
+  templates: Template[];
+  splits: Split[];
+}
+
+/** Everything the planning screens need. Small enough to load whole. */
+export async function loadPlan(): Promise<Plan> {
+  const [exercises, templates, splits] = await Promise.all([
+    db.exercises.toArray(),
+    db.templates.toArray(),
+    db.splits.toArray(),
+  ]);
+  return { exercises, templates, splits };
+}
+
+/** Creates (no id) or updates a template. Rejects duplicate names at the moment of saving. */
+export function saveTemplate(fields: TemplateFields, id?: string): Promise<string> {
+  return db.transaction('rw', db.templates, async () => {
+    const all = await db.templates.toArray();
+    const duplicate = findByName(all, fields.name, id);
+    if (duplicate) throw new Error(duplicateMessage(duplicate));
+    const current = id === undefined ? undefined : all.find((template) => template.id === id);
+    if (id !== undefined && !current) throw new Error('This workout no longer exists.');
+    const saved: Template = { ...fields, id: id ?? crypto.randomUUID(), archived: current?.archived ?? false };
+    await db.templates.put(saved);
+    return saved.id;
+  });
+}
+
+export function copyTemplate(id: string): Promise<string> {
+  return db.transaction('rw', db.templates, async () => {
+    const all = await db.templates.toArray();
+    const source = all.find((template) => template.id === id);
+    if (!source) throw new Error('This workout no longer exists.');
+    const copy = duplicateTemplate(source, all, () => crypto.randomUUID());
+    await db.templates.add(copy);
+    return copy.id;
+  });
+}
+
+export async function setTemplateArchived(id: string, archived: boolean): Promise<void> {
+  await db.templates.update(id, { archived });
+}

@@ -70,10 +70,16 @@ export function nameKey(name: string): string {
   return name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 }
 
-/** Includes archived exercises, so restoring one can never create a duplicate. */
-export function findByName(exercises: Exercise[], name: string, exceptId?: string): Exercise | undefined {
+interface Named {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+/** Includes archived entries, so restoring one can never create a duplicate. */
+export function findByName<T extends Named>(list: T[], name: string, exceptId?: string): T | undefined {
   const key = nameKey(name);
-  return exercises.find((exercise) => exercise.id !== exceptId && nameKey(exercise.name) === key);
+  return list.find((entry) => entry.id !== exceptId && nameKey(entry.name) === key);
 }
 
 /** Whole seconds in range, or undefined. */
@@ -83,7 +89,7 @@ export function parseRestSec(text: string): number | undefined {
   return seconds <= MAX_REST_SEC ? seconds : undefined;
 }
 
-export function duplicateMessage(existing: Exercise): string {
+export function duplicateMessage(existing: Named): string {
   return `"${existing.name}" already exists${existing.archived ? ' (archived)' : ''}.`;
 }
 

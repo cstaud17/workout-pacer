@@ -41,6 +41,10 @@ export interface TemplateItem {
   repMax?: number;
   /** Optional work timer (timed sets). */
   workSec?: number;
+  /** Target distance, always meters. */
+  distance?: number;
+  /** Targets are for each side, so a set takes twice as long. */
+  perSide?: boolean;
   restSec: number;
   priority: Priority;
   /** Items sharing a group alternate. */
