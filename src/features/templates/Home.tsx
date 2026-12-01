@@ -96,7 +96,12 @@ export function Home() {
         {active === null && (
           <a href={formatRoute({ name: 'one-off' })} className={secondaryButton}>One-off workout</a>
         )}
-        {active && <a href={formatRoute({ name: 'workout' })} className={primaryButton}>Resume {active.title}</a>}
+        {active && (
+          <>
+            <a href={formatRoute({ name: 'workout-end' })} className={secondaryButton}>End workout</a>
+            <a href={formatRoute({ name: 'workout' })} className={primaryButton}>Resume {active.title}</a>
+          </>
+        )}
         {active === null && next && (
           <button type="button" className={primaryButton} disabled={starting} onClick={start}>
             Start {next.template.name}

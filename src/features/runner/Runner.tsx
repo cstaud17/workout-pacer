@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { leaveForm } from '../../components/navigation';
+import { leaveForm, navigate } from '../../components/navigation';
 import { beep, unlockSound } from '../../components/sound';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { useWakeLock } from '../../components/useWakeLock';
 import { formatSet, lastSessionLogs } from '../../core/prefill';
 import { canPause, findStep, pausedOr } from '../../core/runner';
+import { formatRoute } from '../../core/route';
 import { formatTarget } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
 import type { LogValues, PendingLog, RunnerState } from '../../core/types';
@@ -22,7 +23,7 @@ const actionButton = (main: boolean) => `${main ? primaryButton : secondaryButto
 /** A second tap this soon is a double tap, not a decision about the next screen. */
 const DOUBLE_TAP_MS = 400;
 
-export function Runner() {
+export function Runner({ ending }: { ending: boolean }) {
   const { data, error } = useLiveQuery(loadRunner);
   if (!data?.session.runnerState) {
     return (
@@ -31,7 +32,7 @@ export function Runner() {
       </Screen>
     );
   }
-  return <ActiveRunner key={data.session.id} data={data} state={data.session.runnerState} />;
+  return <ActiveRunner key={data.session.id} data={data} state={data.session.runnerState} ending={ending} />;
 }
 
 /** Redraws, sounds alerts and moves on after rest. All times come from saved timestamps. */
@@ -67,10 +68,15 @@ function useClock(data: RunnerData, state: RunnerState, onTick: () => void): num
   return now;
 }
 
-function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState }) {
+interface ActiveRunnerProps {
+  data: RunnerData;
+  state: RunnerState;
+  ending: boolean;
+}
+
+function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const { session, settings } = data;
   const [drawer, setDrawer] = useState<'notes' | 'workout'>();
-  const [ending, setEnding] = useState(false);
   const [error, setError] = useState('');
   const lastTap = useRef(0);
   const wake = useWakeLock(true);
@@ -114,7 +120,7 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
           onAct={send}
           onEnd={() => {
             setDrawer(undefined);
-            setEnding(true);
+            navigate({ name: 'workout-end' });
           }}
           onDiscard={discard}
           onClose={() => setDrawer(undefined)}
@@ -125,13 +131,14 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
 
   const { phase } = state;
   const finished = phase.kind === 'finish' || !step || !item;
-  if ((finished || ending) && !pending) {
+  if (ending || (finished && !pending)) {
     return (
       <>
         <FinishScreen
           data={data}
           state={state}
-          onBack={finished ? undefined : () => setEnding(false)}
+          onBack={finished && !pending ? undefined : () => navigate({ name: 'workout' })}
+          onAct={send}
           onMenu={() => setDrawer('workout')}
           onDiscard={discard}
         />
@@ -172,6 +179,11 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
       <Screen
         title={phase.kind === 'rest' ? 'Rest' : finished ? 'Last set' : (exercise?.name ?? 'Missing exercise')}
         back={homeBack}
+        aside={
+          <a href={formatRoute({ name: 'workout-end' })} className="-mr-2 inline-flex min-h-12 items-center px-2 text-emerald-400">
+            End
+          </a>
+        }
         actions={
           <>
             {error && <ErrorNote>{error}</ErrorNote>}

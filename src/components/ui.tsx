@@ -16,20 +16,25 @@ const backClass = '-ml-1 inline-flex min-h-12 items-center pr-4 text-emerald-400
 interface ScreenProps {
   title: string;
   back: { label: string } & ({ route: Route } | { onClick: () => void });
+  /** Beside the back link. */
+  aside?: ReactNode;
   children: ReactNode;
   /** Primary actions, kept at the bottom of the screen. */
   actions?: ReactNode;
 }
 
-export function Screen({ title, back, children, actions }: ScreenProps) {
+export function Screen({ title, back, aside, children, actions }: ScreenProps) {
   return (
     <>
       <header>
-        {'route' in back ? (
-          <a href={formatRoute(back.route)} className={backClass}>‹ {back.label}</a>
-        ) : (
-          <button type="button" onClick={back.onClick} className={backClass}>‹ {back.label}</button>
-        )}
+        <div className="flex items-center justify-between gap-4">
+          {'route' in back ? (
+            <a href={formatRoute(back.route)} className={backClass}>‹ {back.label}</a>
+          ) : (
+            <button type="button" onClick={back.onClick} className={backClass}>‹ {back.label}</button>
+          )}
+          {aside}
+        </div>
         <h1 className="break-words text-2xl font-bold">{title}</h1>
       </header>
       <main className="flex-1 space-y-5 py-4">{children}</main>

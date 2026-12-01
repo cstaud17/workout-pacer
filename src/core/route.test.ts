@@ -12,6 +12,7 @@ test('every route survives a round trip', () => {
     { name: 'workouts' },
     { name: 'settings' },
     { name: 'workout' },
+    { name: 'workout-end' },
     { name: 'one-off' },
     { name: 'template-new' },
     { name: 'template', id: 'a/b c' },

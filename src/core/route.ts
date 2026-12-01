@@ -7,6 +7,7 @@ export type Route =
   | { name: 'exercise-edit'; id: string }
   | { name: 'settings' }
   | { name: 'workout' }
+  | { name: 'workout-end' }
   | { name: 'one-off' }
   | { name: 'workouts' }
   | { name: 'template-new' }
@@ -28,6 +29,7 @@ export function parseRoute(hash: string): Route {
   if (!rawId && (section === 'workouts' || section === 'settings' || section === 'workout' || section === 'one-off')) {
     return { name: section };
   }
+  if (section === 'workout' && rawId === 'end' && !action) return { name: 'workout-end' };
   if (!Object.hasOwn(SECTIONS, section) || rest.length > 0) return { name: 'home' };
   const { list, one } = SECTIONS[section as keyof typeof SECTIONS];
   if (!rawId) return { name: list };
@@ -52,6 +54,8 @@ export function formatRoute(route: Route): string {
     case 'workout':
     case 'one-off':
       return `#/${route.name}`;
+    case 'workout-end':
+      return '#/workout/end';
     case 'exercise-import':
       return '#/exercises/import';
     case 'exercise-new':

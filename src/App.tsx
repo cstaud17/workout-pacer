@@ -33,7 +33,9 @@ function renderScreen(route: Route) {
     case 'exercise-edit':
       return <ExerciseForm key={route.id} id={route.id} />;
     case 'workout':
-      return <Runner />;
+      return <Runner ending={false} />;
+    case 'workout-end':
+      return <Runner ending />;
     case 'one-off':
       return <OneOff />;
     case 'settings':
