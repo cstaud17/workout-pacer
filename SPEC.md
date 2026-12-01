@@ -227,5 +227,5 @@ After each phase: test on the phone, note what felt slow, then start the next ph
 
 - [ ] PWA (v1 plan) vs. Expo native: depends on whether lock-screen rest alerts are a must-have.
 - [ ] Per-set work timers: useful for timed sets/holds, but for normal lifting a set ends when you're done. The default is probably "timer off for work, on for rest."
-- [ ] Obsidian import format (needed for Phase 1): paste the current exercise guide note so the parser matches it.
+- [x] Obsidian import format: `Name, 3 x 8-10` title lines with bulleted cues, grouped by session. See `src/core/importGuide.ts`.
 - [ ] Exact Obsidian export format: paste a current workout log note so the exporter matches it.

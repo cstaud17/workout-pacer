@@ -13,3 +13,9 @@ body {
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
     max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
+
+/* Sticky actions: cover the page's bottom padding so content can't show beneath. */
+.bottom-bar {
+  margin-bottom: calc(-1 * max(1rem, env(safe-area-inset-bottom)));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
