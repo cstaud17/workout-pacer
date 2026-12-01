@@ -1,8 +1,8 @@
 import { cleanName, duplicateMessage, findByName, MAX_REST_SEC, nameKey } from './exercise';
 import { parseSuggestion } from './suggestion';
+import { fromYards, toYards as yards } from './units';
 import type { Exercise, Priority, Template, TemplateItem, TrackingType } from './types';
 
-const METERS_PER_YARD = 0.9144;
 const DEFAULT_SETS = 3;
 
 /** An item in the editor. Numbers stay text until validated. */
@@ -33,7 +33,7 @@ export type TemplateValidation =
 
 const toText = (value: number | undefined) => (value === undefined ? '' : String(value));
 const toYards = (meters: number | undefined) =>
-  meters === undefined ? undefined : Math.round((meters / METERS_PER_YARD) * 100) / 100;
+  meters === undefined ? undefined : yards(meters);
 
 /** Prefilled from the exercise's imported suggestion, if it has one. */
 export function newItemDraft(exercise: Exercise, id: string): ItemDraft {
@@ -103,9 +103,9 @@ export function parseItem(draft: ItemDraft, type: TrackingType): { item: Templat
     }
   }
   if (usesDistance(type)) {
-    const yards = parseNumber(draft.distanceYd, 0.01, 100_000, true);
-    if (Number.isNaN(yards)) return { error: 'Distance must be a positive number of yards, or blank.' };
-    if (yards !== undefined) distance = Math.round(yards * METERS_PER_YARD * 10_000) / 10_000;
+    const distanceYd = parseNumber(draft.distanceYd, 0.01, 100_000, true);
+    if (Number.isNaN(distanceYd)) return { error: 'Distance must be a positive number of yards, or blank.' };
+    if (distanceYd !== undefined) distance = fromYards(distanceYd);
   }
 
   return {

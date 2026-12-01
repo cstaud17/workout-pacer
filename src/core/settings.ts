@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weightStep: 5,
   timersEnabled: true,
   sound: true,
+  soundMode: 'mix',
   vibrate: true,
   defaultRestSec: DEFAULT_REST_SEC,
 };

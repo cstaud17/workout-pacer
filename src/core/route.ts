@@ -6,6 +6,8 @@ export type Route =
   | { name: 'exercise'; id: string }
   | { name: 'exercise-edit'; id: string }
   | { name: 'settings' }
+  | { name: 'workout' }
+  | { name: 'one-off' }
   | { name: 'workouts' }
   | { name: 'template-new' }
   | { name: 'template'; id: string }
@@ -23,7 +25,9 @@ const SECTIONS = {
 /** Hash routes, because GitHub Pages would 404 on real paths after a refresh. */
 export function parseRoute(hash: string): Route {
   const [section = '', rawId, action, ...rest] = hash.replace(/^#?\/?/, '').split('/');
-  if ((section === 'workouts' || section === 'settings') && !rawId) return { name: section };
+  if (!rawId && (section === 'workouts' || section === 'settings' || section === 'workout' || section === 'one-off')) {
+    return { name: section };
+  }
   if (!Object.hasOwn(SECTIONS, section) || rest.length > 0) return { name: 'home' };
   const { list, one } = SECTIONS[section as keyof typeof SECTIONS];
   if (!rawId) return { name: list };
@@ -45,6 +49,8 @@ export function formatRoute(route: Route): string {
     case 'exercises':
     case 'workouts':
     case 'settings':
+    case 'workout':
+    case 'one-off':
       return `#/${route.name}`;
     case 'exercise-import':
       return '#/exercises/import';

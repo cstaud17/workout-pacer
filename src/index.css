@@ -17,6 +17,11 @@ body {
     max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
 
+/* Clears the home indicator. */
+.drawer {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
 /* Sticky actions: cover the page's bottom padding so content can't show beneath. */
 .bottom-bar {
   margin-bottom: calc(-1 * max(1rem, env(safe-area-inset-bottom)));

@@ -58,14 +58,63 @@ export interface Template {
   archived: boolean;
 }
 
-/** Placeholder: the state machine's fields are designed in Phase 3. */
+/** What was achieved in a set. Weight is in the unit of the settings at the time. */
+export interface LogValues {
+  weight?: number;
+  reps?: number;
+  durationSec?: number;
+  /** Always meters. */
+  distance?: number;
+  note?: string;
+}
+
+export interface RunnerStep {
+  /** `itemId:setIndex` */
+  key: string;
+  itemId: string;
+  setIndex: number;
+  /** Rest after this set. */
+  restSec: number;
+}
+
+/** `since` is when the phase began; `endsAt` is set only while a timer runs. */
+export type RunnerPhase =
+  | { kind: 'ready'; since: number }
+  | { kind: 'work'; since: number; endsAt?: number; side: 1 | 2 }
+  | { kind: 'rest'; since: number; endsAt?: number }
+  | { kind: 'finish'; since: number };
+
+/** A set that is done but not saved yet. */
+export interface PendingLog {
+  key: string;
+  doneAt: number;
+  values: LogValues;
+}
+
 export interface RunnerState {
-  version: number;
+  version: 1;
+  timersEnabled: boolean;
+  /** By exercise id, so editing the library mid-workout changes nothing. */
+  tracking: Record<string, TrackingType>;
+  steps: RunnerStep[];
+  /** The set being done or, while resting, the next one. Absent when finished. */
+  current?: string;
+  phase: RunnerPhase;
+  /** Step keys, in the order they were done. */
+  done: string[];
+  /** Item ids. */
+  skipped: string[];
+  pending: PendingLog[];
 }
 
 export interface Session {
   id: string;
   templateId?: string;
+  /** Name snapshot, so renaming a template doesn't rewrite history. */
+  title?: string;
+  /** The place in the rotation this came from; finishing advances it. */
+  splitId?: string;
+  slotIndex?: number;
   startedAt: number;
   endedAt?: number;
   timeBudgetMin?: number;
@@ -105,6 +154,8 @@ export interface Settings {
   weightStep: number;
   timersEnabled: boolean;
   sound: boolean;
+  /** 'mix' plays over music but the silent switch mutes it; 'loud' is the reverse. */
+  soundMode?: 'mix' | 'loud';
   vibrate: boolean;
   defaultRestSec: number;
   lastBackupAt?: number;

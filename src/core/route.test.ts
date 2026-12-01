@@ -11,6 +11,8 @@ test('every route survives a round trip', () => {
     { name: 'exercise-edit', id: 'a/b c' },
     { name: 'workouts' },
     { name: 'settings' },
+    { name: 'workout' },
+    { name: 'one-off' },
     { name: 'template-new' },
     { name: 'template', id: 'a/b c' },
     { name: 'template-edit', id: 'new' },

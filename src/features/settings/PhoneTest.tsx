@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ErrorNote, secondaryButton } from '../../components/ui';
-import { beep, canTrySilentMode, unlockSound } from '../../components/sound';
+import { beep, unlockSound, type SoundMode } from '../../components/sound';
 import { useWakeLock, type WakeLockStatus } from '../../components/useWakeLock';
 
 const STATUS: Record<WakeLockStatus, string> = {
@@ -12,7 +12,7 @@ const STATUS: Record<WakeLockStatus, string> = {
 };
 
 /** Finds out what this phone allows before the workout runner relies on it. */
-export function PhoneTest() {
+export function PhoneTest({ mode }: { mode: SoundMode }) {
   const [awake, setAwake] = useState(false);
   const [since, setSince] = useState(0);
   const [beepAt, setBeepAt] = useState<number>();
@@ -21,9 +21,11 @@ export function PhoneTest() {
   const [error, setError] = useState('');
   const status = useWakeLock(awake);
 
-  const play = (throughSilent: boolean) => {
-    setError('');
-    beep(throughSilent).catch((e: unknown) => setError(String(e)));
+  const play = () => {
+    beep(mode).then(
+      (played) => setError(played ? '' : 'The phone didn’t play the beep.'),
+      (e: unknown) => setError(String(e)),
+    );
   };
 
   // Only redraws; the beep time itself is a timestamp.
@@ -36,16 +38,16 @@ export function PhoneTest() {
         setBeepAt(undefined);
         const late = Math.round((current - beepAt) / 1000);
         setResult(late > 1 ? `Beep ran ${late} s late: the app was paused.` : 'Beep ran on time.');
-        beep().catch((e: unknown) => setError(String(e)));
+        play();
       }
     }, 250);
     return () => clearInterval(timer);
-  }, [awake, beepAt]);
+  }, [awake, beepAt, mode]);
 
   const startDelayed = () => {
     setError('');
     setResult('');
-    unlockSound().catch((e: unknown) => setError(String(e)));
+    unlockSound(mode).catch((e: unknown) => setError(String(e)));
     setNow(Date.now());
     setBeepAt(Date.now() + 10_000);
   };
@@ -53,10 +55,7 @@ export function PhoneTest() {
   return (
     <>
       {error && <ErrorNote>{error}</ErrorNote>}
-      <button type="button" className={secondaryButton} onClick={() => play(false)}>Play beep</button>
-      {canTrySilentMode && (
-        <button type="button" className={secondaryButton} onClick={() => play(true)}>Try beep on silent</button>
-      )}
+      <button type="button" className={secondaryButton} onClick={play}>Play beep</button>
       <button type="button" className={secondaryButton} disabled={beepAt !== undefined} onClick={startDelayed}>
         {beepAt === undefined ? 'Beep in 10 seconds' : `Beep in ${Math.max(0, Math.ceil((beepAt - now) / 1000))} s`}
       </button>

@@ -49,6 +49,18 @@ export function SettingsScreen() {
             />
             <Switch label="Timers" on={data.timersEnabled} onChange={(timersEnabled) => save({ timersEnabled })} />
             <Switch label="Sound" on={data.sound} onChange={(sound) => save({ sound })} />
+            {data.sound && (
+              <Field label="Beep">
+                <select
+                  className={inputClass}
+                  value={data.soundMode}
+                  onChange={(e) => save({ soundMode: e.target.value === 'loud' ? 'loud' : 'mix' })}
+                >
+                  <option value="mix">With music (silent switch mutes it)</option>
+                  <option value="loud">Even on silent (may pause music)</option>
+                </select>
+              </Field>
+            )}
             {'vibrate' in navigator && (
               <Switch label="Vibration" on={data.vibrate} onChange={(vibrate) => save({ vibrate })} />
             )}
@@ -57,7 +69,7 @@ export function SettingsScreen() {
             <BackupSection lastBackupAt={data.lastBackupAt} />
           </Section>
           <Section title="Phone test">
-            <PhoneTest />
+            <PhoneTest mode={data.soundMode ?? 'mix'} />
           </Section>
         </>
       )}

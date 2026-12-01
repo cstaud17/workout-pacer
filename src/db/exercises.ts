@@ -27,6 +27,10 @@ export function saveExercise(fields: ExerciseFields, id?: string): Promise<strin
   });
 }
 
+export async function setCues(id: string, cues: string): Promise<void> {
+  await db.exercises.update(id, { cues: cues.trim() });
+}
+
 export async function setArchived(id: string, archived: boolean): Promise<void> {
   await db.exercises.update(id, { archived });
 }

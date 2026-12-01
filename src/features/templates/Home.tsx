@@ -1,16 +1,21 @@
 import { useState } from 'react';
-import { ErrorNote, Field, inputClass, secondaryButton } from '../../components/ui';
+import { navigate } from '../../components/navigation';
+import { unlockSound } from '../../components/sound';
+import { ErrorNote, Field, inputClass, primaryButton, secondaryButton } from '../../components/ui';
 import { formatEstimate } from '../../core/estimate';
 import { formatNextUp } from '../../core/nextUp';
 import { formatRoute } from '../../core/route';
 import { findNext } from '../../core/split';
 import { formatTarget } from '../../core/template';
+import { getActiveSession, startSession } from '../../db/sessions';
 import { setNextIndex } from '../../db/splits';
 import { loadPlan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
 export function Home() {
   const { data, error } = useLiveQuery(loadPlan);
+  const { data: active } = useLiveQuery(getActiveSession);
+  const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState('');
   const next = data && findNext(data.splits, data.templates);
   const exerciseNames = new Map(data?.exercises.map((exercise) => [exercise.id, exercise.name]));
@@ -20,6 +25,24 @@ export function Home() {
     if (!next) return;
     setActionError('');
     setNextIndex(next.split.id, index).catch((e: unknown) => setActionError(String(e)));
+  };
+
+  const start = () => {
+    if (!next) return;
+    setStarting(true);
+    setActionError('');
+    unlockSound('mix').catch(() => undefined);
+    // Asks the browser not to clear workout data when space runs low.
+    navigator.storage?.persist?.().catch(() => undefined);
+    startSession({
+      kind: 'template', templateId: next.template.id, splitId: next.split.id, slotIndex: next.index,
+    }).then(
+      () => navigate({ name: 'workout' }),
+      (e: unknown) => {
+        setActionError(e instanceof Error ? e.message : String(e));
+        setStarting(false);
+      },
+    );
   };
 
   return (
@@ -65,9 +88,20 @@ export function Home() {
           </>
         )}
       </main>
-      <nav className="grid grid-cols-2 gap-3">
-        <a href={formatRoute({ name: 'workouts' })} className={secondaryButton}>Workouts</a>
-        <a href={formatRoute({ name: 'exercises' })} className={secondaryButton}>Exercises</a>
+      <nav className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <a href={formatRoute({ name: 'workouts' })} className={secondaryButton}>Workouts</a>
+          <a href={formatRoute({ name: 'exercises' })} className={secondaryButton}>Exercises</a>
+        </div>
+        {active === null && (
+          <a href={formatRoute({ name: 'one-off' })} className={secondaryButton}>One-off workout</a>
+        )}
+        {active && <a href={formatRoute({ name: 'workout' })} className={primaryButton}>Resume {active.title}</a>}
+        {active === null && next && (
+          <button type="button" className={primaryButton} disabled={starting} onClick={start}>
+            Start {next.template.name}
+          </button>
+        )}
       </nav>
     </>
   );

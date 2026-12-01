@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { backupFileName, describeData, makeBackup, parseBackup, type BackupData } from './backup';
+import { startRunner } from './runner';
 import { DEFAULT_SETTINGS } from './settings';
 import type { Session, TemplateItem } from './types';
 
@@ -7,7 +8,8 @@ const item: TemplateItem = {
   id: 'i', exerciseId: 'e', sets: 3, distance: 36.576, perSide: true, restSec: 60, priority: 'core',
 };
 const session: Session = {
-  id: 's', templateId: 't', startedAt: 1, plannedItems: [item], status: 'active', runnerState: { version: 1 },
+  id: 's', templateId: 't', startedAt: 1, plannedItems: [item], status: 'active', title: 'T',
+  runnerState: startRunner([item], { e: 'distance_time' }, true, 1),
 };
 const data = (): BackupData => ({
   exercises: [{
@@ -53,6 +55,7 @@ test('rejects damaged rows in every table', () => {
     (d) => Object.assign(d.splits[0]!, { nextIndex: -1 }),
     (d) => Object.assign(d.templates[0]!.items[0]!, { sets: 0 }),
     (d) => Object.assign(d.sessions[0]!, { status: 'paused' }),
+    (d) => Object.assign(d.sessions[0]!.runnerState!, { steps: null }),
     (d) => Object.assign(d.setLogs[0]!, { completedAt: null }),
     (d) => Object.assign(d.settings[0]!, { id: 'other' }),
     (d) => d.exercises.push(d.exercises[0]!),

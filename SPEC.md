@@ -135,10 +135,20 @@ TemplateItem {
   supersetGroup?: string;    // items sharing a group alternate
 }
 
-RunnerState { version: number; }   // placeholder; fields designed in Phase 3
+RunnerState {                  // everything needed to resume; see src/core/runner.ts
+  version: 1; timersEnabled: boolean;
+  tracking: Record<exerciseId, trackingType>;   // snapshot
+  steps: { key, itemId, setIndex, restSec }[];
+  current?: string;
+  phase: ready | work | rest | finish;          // with since, and endsAt while a timer runs
+  done: string[]; skipped: string[];
+  pending: { key, doneAt, values }[];           // done but not saved yet
+}
 
 Session {
   id: string; templateId?: string;
+  title?: string;                 // name snapshot
+  splitId?: string; slotIndex?: number;   // place in the rotation; finishing advances it
   startedAt: number; endedAt?: number;
   timeBudgetMin?: number;
   plannedItems: TemplateItem[];   // snapshot, so later template edits don't rewrite history
@@ -159,7 +169,7 @@ SetLog {
   completedAt: number;
 }
 
-Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; vibrate: boolean; defaultRestSec: number; lastBackupAt?: number; }
+Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; soundMode?: 'mix' | 'loud'; vibrate: boolean; defaultRestSec: number; lastBackupAt?: number; }
 ```
 
 The implemented types are in `src/core/types.ts`; keep this section in sync with them.

@@ -46,10 +46,32 @@ const item = shape({
   priority: oneOf('core', 'optional'), supersetGroup: optional(text),
 });
 
+const values = shape({
+  weight: optional(amount), reps: optional(amount), durationSec: optional(amount), distance: optional(amount),
+  note: optional(text),
+});
+
+const trackingType = oneOf('weight_reps', 'reps', 'time', 'distance_time');
+
+const runnerState = shape({
+  version: (value) => value === 1,
+  timersEnabled: flag,
+  tracking: (value) => isRow(value) && Object.values(value).every(trackingType),
+  steps: listOf(shape({ key: id, itemId: id, setIndex: whole, restSec: amount })),
+  current: optional(id),
+  phase: shape({
+    kind: oneOf('ready', 'work', 'rest', 'finish'), since: amount, endsAt: optional(amount),
+    side: optional((value) => value === 1 || value === 2),
+  }),
+  done: listOf(id),
+  skipped: listOf(id),
+  pending: listOf(shape({ key: id, doneAt: amount, values })),
+});
+
 const TABLES: Record<keyof BackupData, Check> = {
   exercises: shape({
     id, name: text, muscleGroups: listOf(text), equipment: optional(text),
-    trackingType: oneOf('weight_reps', 'reps', 'time', 'distance_time'), cues: text,
+    trackingType, cues: text,
     referenceUrl: optional(text), alternativeIds: listOf(id), defaultRestSec: amount, archived: flag,
   }),
   splits: shape({ id, name: text, templateIds: listOf(id), nextIndex: whole, active: flag, archived: flag }),
@@ -57,7 +79,8 @@ const TABLES: Record<keyof BackupData, Check> = {
   sessions: shape({
     id, templateId: optional(id), startedAt: amount, endedAt: optional(amount), timeBudgetMin: optional(amount),
     plannedItems: listOf(item), status: oneOf('active', 'completed', 'abandoned'),
-    runnerState: optional(shape({ version: whole })), notes: optional(text),
+    runnerState: optional(runnerState), notes: optional(text),
+    title: optional(text), splitId: optional(id), slotIndex: optional(whole),
   }),
   setLogs: shape({
     id, sessionId: id, exerciseId: id, itemId: optional(id), setIndex: whole,
@@ -67,7 +90,7 @@ const TABLES: Record<keyof BackupData, Check> = {
   }),
   settings: shape({
     id: oneOf('settings'), units, weightStep: positive, timersEnabled: flag, sound: flag, vibrate: flag,
-    defaultRestSec: amount, lastBackupAt: optional(amount),
+    defaultRestSec: amount, soundMode: optional(oneOf('mix', 'loud')), lastBackupAt: optional(amount),
   }),
 };
 

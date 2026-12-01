@@ -24,7 +24,7 @@ const toFailure = (error: unknown): OfflineState => ({ kind: 'failed', reason: S
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
 
 /** Offline status, plus a button for new versions: reloading by itself could interrupt a workout. */
-export function AppStatus() {
+export function AppStatus({ workoutOpen }: { workoutOpen: boolean }) {
   const [offline, setOffline] = useState<OfflineState>(
     'serviceWorker' in navigator ? { kind: 'checking' } : { kind: 'unsupported' },
   );
@@ -43,7 +43,7 @@ export function AppStatus() {
       <p className="text-center text-sm text-slate-400" role="status">
         {formatOfflineStatus(offline, isStandalone)}
       </p>
-      {needRefresh && (
+      {needRefresh && !workoutOpen && (
         <button
           type="button"
           onClick={() => void updateServiceWorker(true)}

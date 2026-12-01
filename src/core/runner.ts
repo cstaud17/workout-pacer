@@ -1,0 +1,276 @@
+// The workout state machine. Every function is pure: state + event + time in,
+// new state out. The database layer saves the result before the screen changes.
+import type {
+  Exercise, LogValues, RunnerState, RunnerStep, Session, SetLog, TemplateItem, TrackingType, Units,
+} from './types';
+
+export type RunnerEvent =
+  | { type: 'start'; key: string }
+  | { type: 'side2'; key: string }
+  | { type: 'done'; key: string; values: LogValues }
+  /** Moves on if the rest timer has run out. */
+  | { type: 'tick' }
+  | { type: 'adjustRest'; bySec: number }
+  | { type: 'skipRest'; key: string }
+  /** Keeps unsaved numbers safe while they are edited. */
+  | { type: 'draft'; key: string; values: LogValues }
+  /** Saves the latest draft, so a change made just before Save is never lost. */
+  | { type: 'saveLog'; key: string }
+  /** The set wasn't really done, or shouldn't be logged. */
+  | { type: 'dropLog'; key: string }
+  | { type: 'undo'; key: string }
+  | { type: 'skipItem'; itemId: string }
+  | { type: 'restoreItem'; itemId: string }
+  | { type: 'addSet'; itemId: string }
+  | { type: 'timers'; on: boolean };
+
+export interface RunnerResult {
+  state: RunnerState;
+  /** A pending set to store as a log. */
+  save?: { key: string; doneAt: number; values: LogValues };
+}
+
+export const stepKey = (itemId: string, setIndex: number) => `${itemId}:${setIndex}`;
+
+/** Items sharing a supersetGroup alternate, resting only after each full round. */
+export function buildSteps(items: TemplateItem[]): RunnerStep[] {
+  const steps: RunnerStep[] = [];
+  const used = new Set<string>();
+  for (const item of items) {
+    if (used.has(item.id)) continue;
+    const group = item.supersetGroup
+      ? items.filter((other) => other.supersetGroup === item.supersetGroup)
+      : [item];
+    group.forEach((member) => used.add(member.id));
+    const rounds = Math.max(...group.map((member) => member.sets));
+    for (let setIndex = 0; setIndex < rounds; setIndex++) {
+      const round = group.filter((member) => member.sets > setIndex);
+      round.forEach((member, i) => {
+        steps.push({
+          key: stepKey(member.id, setIndex),
+          itemId: member.id,
+          setIndex,
+          restSec: i === round.length - 1 ? member.restSec : 0,
+        });
+      });
+    }
+  }
+  return steps;
+}
+
+function nextKey(state: RunnerState): string | undefined {
+  return state.steps.find((step) => !state.done.includes(step.key) && !state.skipped.includes(step.itemId))?.key;
+}
+
+export function findStep(state: RunnerState, key: string | undefined): RunnerStep | undefined {
+  return state.steps.find((step) => step.key === key);
+}
+
+function without(state: RunnerState, key: string): RunnerState {
+  return { ...state, pending: state.pending.filter((log) => log.key !== key) };
+}
+
+/** Begins the next set; a timed set waits for Start. */
+function enterNext(state: RunnerState, items: TemplateItem[], since: number): RunnerState {
+  const current = nextKey(state);
+  if (current === undefined) return { ...state, current: undefined, phase: { kind: 'finish', since } };
+  const step = findStep(state, current)!;
+  const item = items.find((candidate) => candidate.id === step.itemId);
+  const timed = state.timersEnabled && item?.workSec !== undefined;
+  return { ...state, current, phase: timed ? { kind: 'ready', since } : { kind: 'work', since, side: 1 } };
+}
+
+/** After the list of remaining sets changes. */
+function refresh(state: RunnerState, items: TemplateItem[], now: number): RunnerState {
+  const { kind } = state.phase;
+  if (kind === 'rest') {
+    const current = nextKey(state);
+    return current === undefined ? enterNext(state, items, now) : { ...state, current };
+  }
+  const step = findStep(state, state.current);
+  const stillValid = step && !state.done.includes(step.key) && !state.skipped.includes(step.itemId);
+  return stillValid ? state : enterNext(state, items, now);
+}
+
+export function startRunner(
+  items: TemplateItem[], tracking: Record<string, TrackingType>, timersEnabled: boolean, now: number,
+): RunnerState {
+  const state: RunnerState = {
+    version: 1, timersEnabled, tracking, steps: buildSteps(items), phase: { kind: 'finish', since: now },
+    done: [], skipped: [], pending: [],
+  };
+  return enterNext(state, items, now);
+}
+
+function timedSeconds(startedAt: number, now: number, workSec: number): number {
+  return Math.min(workSec, Math.max(1, Math.round((now - startedAt) / 1000)));
+}
+
+/** Returns undefined when the event no longer applies, such as a double tap. */
+export function reduce(
+  state: RunnerState, event: RunnerEvent, now: number, items: TemplateItem[],
+): RunnerResult | undefined {
+  const { phase } = state;
+  const step = findStep(state, state.current);
+  const item = items.find((candidate) => candidate.id === step?.itemId);
+  const pending = 'key' in event ? state.pending.find((log) => log.key === event.key) : undefined;
+
+  switch (event.type) {
+    case 'start':
+      if (phase.kind !== 'ready' || event.key !== state.current || item?.workSec === undefined) return undefined;
+      return { state: { ...state, phase: { kind: 'work', since: now, endsAt: now + item.workSec * 1000, side: 1 } } };
+
+    case 'side2':
+      if (
+        phase.kind !== 'work' || phase.side !== 1 || event.key !== state.current ||
+        phase.endsAt === undefined || !item?.perSide || item.workSec === undefined
+      ) return undefined;
+      return { state: { ...state, phase: { kind: 'work', since: now, endsAt: now + item.workSec * 1000, side: 2 } } };
+
+    case 'done': {
+      if (phase.kind !== 'work' || event.key !== state.current || !step || !item) return undefined;
+      const type = state.tracking[item.exerciseId];
+      const measured = phase.endsAt !== undefined && item.workSec !== undefined && (type === 'time' || type === 'distance_time');
+      const values = measured
+        ? { ...event.values, durationSec: timedSeconds(phase.since, now, item.workSec!) }
+        : event.values;
+      const next: RunnerState = {
+        ...state,
+        done: [...state.done, step.key],
+        pending: [...state.pending, { key: step.key, doneAt: now, values }],
+      };
+      const upcoming = nextKey(next);
+      if (upcoming === undefined || step.restSec === 0) return { state: enterNext(next, items, now) };
+      return {
+        state: {
+          ...next,
+          current: upcoming,
+          phase: {
+            kind: 'rest', since: now,
+            ...(state.timersEnabled && { endsAt: now + step.restSec * 1000 }),
+          },
+        },
+      };
+    }
+
+    case 'tick':
+      if (phase.kind !== 'rest' || phase.endsAt === undefined || now < phase.endsAt) return undefined;
+      return { state: enterNext(state, items, phase.endsAt) };
+
+    case 'adjustRest':
+      if (phase.kind !== 'rest' || phase.endsAt === undefined) return undefined;
+      return { state: { ...state, phase: { ...phase, endsAt: Math.max(now, phase.endsAt + event.bySec * 1000) } } };
+
+    case 'skipRest':
+      if (phase.kind !== 'rest' || event.key !== state.current) return undefined;
+      return { state: enterNext(state, items, now) };
+
+    case 'draft':
+      if (!pending) return undefined;
+      return {
+        state: {
+          ...state,
+          pending: state.pending.map((log) => (log === pending ? { ...log, values: event.values } : log)),
+        },
+      };
+
+    case 'saveLog':
+      if (!pending) return undefined;
+      return {
+        state: without(state, event.key),
+        save: { key: event.key, doneAt: pending.doneAt, values: pending.values },
+      };
+
+    case 'dropLog':
+      return pending && { state: without(state, event.key) };
+
+    case 'undo': {
+      if (!pending || state.done.at(-1) !== event.key) return undefined;
+      const back = without({ ...state, done: state.done.slice(0, -1) }, event.key);
+      const undone = findStep(back, event.key)!;
+      // Undoing means going back to that set, even if its exercise was skipped since.
+      const visible = { ...back, skipped: back.skipped.filter((id) => id !== undone.itemId) };
+      const target = enterNext({ ...visible, done: visible.steps.map((s) => s.key).filter((k) => k !== event.key) }, items, now);
+      return { state: { ...visible, current: event.key, phase: target.phase } };
+    }
+
+    case 'skipItem': {
+      if (state.skipped.includes(event.itemId) || !state.steps.some((s) => s.itemId === event.itemId)) return undefined;
+      return { state: refresh({ ...state, skipped: [...state.skipped, event.itemId] }, items, now) };
+    }
+
+    case 'restoreItem':
+      if (!state.skipped.includes(event.itemId)) return undefined;
+      return {
+        state: refresh({ ...state, skipped: state.skipped.filter((id) => id !== event.itemId) }, items, now),
+      };
+
+    case 'addSet': {
+      const own = state.steps.filter((s) => s.itemId === event.itemId);
+      const target = items.find((candidate) => candidate.id === event.itemId);
+      if (own.length === 0 || !target || own.length >= 30) return undefined;
+      const setIndex = Math.max(...own.map((s) => s.setIndex)) + 1;
+      const at = state.steps.lastIndexOf(own.at(-1)!) + 1;
+      const added: RunnerStep = {
+        key: stepKey(event.itemId, setIndex), itemId: event.itemId, setIndex, restSec: target.restSec,
+      };
+      const steps = [...state.steps.slice(0, at), added, ...state.steps.slice(at)];
+      const skipped = state.skipped.filter((id) => id !== event.itemId);
+      return { state: refresh({ ...state, steps, skipped }, items, now) };
+    }
+
+    case 'timers': {
+      if (state.timersEnabled === event.on) return undefined;
+      const stopped = { ...phase };
+      if (!event.on && 'endsAt' in stopped) delete stopped.endsAt;
+      // A timed set that was waiting for Start has nothing to wait for now.
+      const next = !event.on && phase.kind === 'ready' ? { kind: 'work' as const, since: now, side: 1 as const } : stopped;
+      return { state: { ...state, timersEnabled: event.on, phase: next } };
+    }
+  }
+}
+
+/** The same id every time, so saving twice can't create two logs. */
+export function makeLog(
+  session: Session, save: NonNullable<RunnerResult['save']>, units: Units,
+): SetLog | undefined {
+  const step = session.runnerState && findStep(session.runnerState, save.key);
+  const item = session.plannedItems.find((candidate) => candidate.id === step?.itemId);
+  if (!step || !item) return undefined;
+  return {
+    id: `${session.id}:${save.key}`,
+    sessionId: session.id,
+    exerciseId: item.exerciseId,
+    itemId: item.id,
+    setIndex: step.setIndex,
+    type: 'working',
+    completedAt: save.doneAt,
+    ...cleanValues(save.values, units),
+  };
+}
+
+/** Drops blanks, and records the unit whenever there is a weight. */
+export function cleanValues(values: LogValues, units: Units): LogValues & { weightUnit?: Units } {
+  const note = values.note?.trim();
+  return {
+    ...(values.weight !== undefined && { weight: values.weight, weightUnit: units }),
+    ...(values.reps !== undefined && { reps: values.reps }),
+    ...(values.durationSec !== undefined && { durationSec: values.durationSec }),
+    ...(values.distance !== undefined && { distance: values.distance }),
+    ...(note && { note }),
+  };
+}
+
+export function trackingFor(items: TemplateItem[], exercises: Exercise[]): Record<string, TrackingType> {
+  const types = new Map(exercises.map((exercise) => [exercise.id, exercise.trackingType]));
+  return Object.fromEntries(items.map((item) => [item.exerciseId, types.get(item.exerciseId) ?? 'weight_reps']));
+}
+
+/** A one-off workout as a template: the sets actually lined up, added ones included. */
+export function itemsToSave(session: Session): TemplateItem[] {
+  const steps = session.runnerState?.steps ?? [];
+  return session.plannedItems.map((item) => ({
+    ...item,
+    sets: Math.min(20, steps.filter((step) => step.itemId === item.id).length || item.sets),
+  }));
+}

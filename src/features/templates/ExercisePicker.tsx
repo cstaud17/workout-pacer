@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { inputClass, primaryButton, Screen, secondaryButton } from '../../components/ui';
+import { ErrorNote, inputClass, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { filterExercises, toggle } from '../../core/exercise';
 import type { Exercise } from '../../core/types';
 
@@ -7,12 +7,20 @@ interface ExercisePickerProps {
   exercises: Exercise[];
   /** Already in the workout; they can still be added again. */
   usedIds: string[];
+  title?: string;
+  backLabel?: string;
+  addLabel?: string;
+  error?: string;
+  busy?: boolean;
   onCancel: () => void;
   onAdd: (exercises: Exercise[]) => void;
 }
 
 /** Pick several at once; they are added in the order tapped. */
-export function ExercisePicker({ exercises, usedIds, onCancel, onAdd }: ExercisePickerProps) {
+export function ExercisePicker({
+  exercises, usedIds, title = 'Pick exercises', backLabel = 'Back to workout', addLabel = 'Add', error, busy,
+  onCancel, onAdd,
+}: ExercisePickerProps) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const shown = filterExercises(exercises, query, false);
@@ -24,15 +32,18 @@ export function ExercisePicker({ exercises, usedIds, onCancel, onAdd }: Exercise
 
   return (
     <Screen
-      title="Pick exercises"
-      back={{ onClick: onCancel, label: 'Back to workout' }}
+      title={title}
+      back={{ onClick: onCancel, label: backLabel }}
       actions={
-        <div className="grid grid-cols-2 gap-3">
-          <button type="button" className={secondaryButton} onClick={onCancel}>Cancel</button>
-          <button type="button" className={primaryButton} disabled={picked.length === 0} onClick={add}>
-            Add{picked.length > 0 && ` ${picked.length}`}
-          </button>
-        </div>
+        <>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" className={secondaryButton} onClick={onCancel}>Cancel</button>
+            <button type="button" className={primaryButton} disabled={busy || picked.length === 0} onClick={add}>
+              {addLabel}{picked.length > 0 && ` ${picked.length}`}
+            </button>
+          </div>
+        </>
       }
     >
       <p className="text-slate-400">Tap them in the order you’ll do them.</p>
