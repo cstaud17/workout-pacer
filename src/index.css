@@ -8,9 +8,12 @@ body {
   @apply bg-slate-950 text-slate-50 antialiased;
 }
 
-/* Keep content clear of the notch and home indicator. */
+/*
+ * Keep content clear of the notch and home indicator. The top gets extra room,
+ * because the iPhone status bar's gradient can reach below its safe area.
+ */
 .safe-area {
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+  padding: calc(env(safe-area-inset-top) + 1.5rem) max(1rem, env(safe-area-inset-right))
     max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
 
