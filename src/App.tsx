@@ -1,4 +1,4 @@
-import { UpdateBanner } from './components/UpdateBanner';
+import { AppStatus } from './components/AppStatus';
 import { formatNextUp } from './core/nextUp';
 
 export default function App() {
@@ -9,7 +9,7 @@ export default function App() {
         <h1 className="text-center text-4xl font-bold">{formatNextUp()}</h1>
       </main>
       <footer>
-        <UpdateBanner />
+        <AppStatus />
       </footer>
     </div>
   );
