@@ -7,6 +7,7 @@ import {
   parseGuide, planImport, type ImportItem, type ImportStatus, type ParsedGuide,
 } from '../../core/importGuide';
 import { importExercises, listExercises, type ImportResult } from '../../db/exercises';
+import { getSettings } from '../../db/settings';
 import { useLiveQuery } from '../../db/useLiveQuery';
 import { MuscleChips, TrackingSelect } from './ExerciseFields';
 
@@ -14,7 +15,9 @@ export function ImportGuide() {
   const { data: existing, error: loadError } = useLiveQuery(listExercises);
   const [text, setText] = useState('');
   const [guide, setGuide] = useState<ParsedGuide>();
-  const [rest, setRest] = useState(String(DEFAULT_REST_SEC));
+  const { data: settings } = useLiveQuery(getSettings);
+  const [typedRest, setRest] = useState<string>();
+  const rest = typedRest ?? String(settings?.defaultRestSec ?? DEFAULT_REST_SEC);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<ImportResult>();

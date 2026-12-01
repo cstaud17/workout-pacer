@@ -5,6 +5,7 @@ import { ExerciseForm } from './features/exercises/ExerciseForm';
 import { ExerciseList } from './features/exercises/ExerciseList';
 import { ExerciseView } from './features/exercises/ExerciseView';
 import { ImportGuide } from './features/exercises/ImportGuide';
+import { SettingsScreen } from './features/settings/SettingsScreen';
 import { Home } from './features/templates/Home';
 import { SplitForm } from './features/templates/SplitForm';
 import { SplitView } from './features/templates/SplitView';
@@ -26,6 +27,8 @@ function renderScreen(route: Route) {
       return <ExerciseView key={route.id} id={route.id} />;
     case 'exercise-edit':
       return <ExerciseForm key={route.id} id={route.id} />;
+    case 'settings':
+      return <SettingsScreen />;
     case 'workouts':
       return <TemplateList />;
     case 'template-new':

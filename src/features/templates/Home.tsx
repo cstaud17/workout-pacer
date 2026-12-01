@@ -24,7 +24,12 @@ export function Home() {
 
   return (
     <>
-      <header className="text-sm font-medium text-slate-400">Workout Pacer</header>
+      <header className="flex items-center justify-between text-sm font-medium text-slate-400">
+        Workout Pacer
+        <a href={formatRoute({ name: 'settings' })} className="-mr-2 flex min-h-12 items-center px-2 text-base text-emerald-400">
+          Settings
+        </a>
+      </header>
       <main className="flex flex-1 flex-col justify-center space-y-4 py-6">
         <h1 className="break-words text-center text-4xl font-bold">{formatNextUp(next?.template.name)}</h1>
         {(error || actionError) && <ErrorNote>{error || actionError}</ErrorNote>}

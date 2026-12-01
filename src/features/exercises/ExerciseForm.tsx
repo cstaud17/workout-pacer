@@ -8,28 +8,36 @@ import {
 import type { Route } from '../../core/route';
 import type { Exercise } from '../../core/types';
 import { listExercises, saveExercise } from '../../db/exercises';
+import { getSettings } from '../../db/settings';
 import { useLiveQuery } from '../../db/useLiveQuery';
 import { MuscleChips, TrackingSelect } from './ExerciseFields';
 
 /** Waits for the data, so the form starts from the saved values exactly once. */
 export function ExerciseForm({ id }: { id?: string }) {
   const { data, error } = useLiveQuery(listExercises);
+  const { data: settings, error: settingsError } = useLiveQuery(getSettings);
   const exercise = data?.find((candidate) => candidate.id === id);
-  if (!data || (id !== undefined && !exercise)) {
+  if (!data || !settings || (id !== undefined && !exercise)) {
     return (
       <Screen
-        title={data ? 'Exercise not found' : 'Exercise'}
+        title={data && settings ? 'Exercise not found' : 'Exercise'}
         back={{ route: { name: 'exercises' }, label: 'Exercises' }}
       >
-        {error && <ErrorNote>Could not load exercises: {error}</ErrorNote>}
+        {(error || settingsError) && <ErrorNote>Could not load: {error || settingsError}</ErrorNote>}
       </Screen>
     );
   }
-  return <LoadedForm exercise={exercise} all={data} />;
+  return <LoadedForm exercise={exercise} all={data} restSec={settings.defaultRestSec} />;
 }
 
-function LoadedForm({ exercise, all }: { exercise?: Exercise; all: Exercise[] }) {
-  const [initial] = useState(() => (exercise ? toDraft(exercise) : emptyDraft()));
+interface LoadedFormProps {
+  exercise?: Exercise;
+  all: Exercise[];
+  restSec: number;
+}
+
+function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
+  const [initial] = useState(() => (exercise ? toDraft(exercise) : emptyDraft(restSec)));
   const [draft, setDraft] = useState<ExerciseDraft>(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [saveError, setSaveError] = useState('');

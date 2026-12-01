@@ -35,7 +35,7 @@ export type ValidationResult =
   | { ok: true; fields: ExerciseFields }
   | { ok: false; errors: DraftErrors };
 
-export function emptyDraft(): ExerciseDraft {
+export function emptyDraft(restSec = DEFAULT_REST_SEC): ExerciseDraft {
   return {
     name: '',
     muscleGroups: [],
@@ -44,7 +44,7 @@ export function emptyDraft(): ExerciseDraft {
     cues: '',
     referenceUrl: '',
     alternativeIds: [],
-    defaultRestSec: String(DEFAULT_REST_SEC),
+    defaultRestSec: String(restSec),
   };
 }
 
