@@ -1,7 +1,7 @@
 // The workout state machine. Every function is pure: state + event + time in,
 // new state out. The database layer saves the result before the screen changes.
 import type {
-  Exercise, LogValues, RunnerState, RunnerStep, Session, SetLog, TemplateItem, TrackingType, Units,
+  Exercise, LogValues, RunnerPhase, RunnerState, RunnerStep, Session, SetLog, TemplateItem, TrackingType, Units,
 } from './types';
 
 export type RunnerEvent =
@@ -22,6 +22,8 @@ export type RunnerEvent =
   | { type: 'skipItem'; itemId: string }
   | { type: 'restoreItem'; itemId: string }
   | { type: 'addSet'; itemId: string }
+  | { type: 'pause' }
+  | { type: 'resume' }
   | { type: 'timers'; on: boolean };
 
 export interface RunnerResult {
@@ -70,26 +72,24 @@ function without(state: RunnerState, key: string): RunnerState {
   return { ...state, pending: state.pending.filter((log) => log.key !== key) };
 }
 
-/** Begins the next set; a timed set waits for Start. */
-function enterNext(state: RunnerState, items: TemplateItem[], since: number): RunnerState {
+/** Goes to the next set, which waits for Start unless timers are off. */
+function enterNext(state: RunnerState, since: number, restEndedAt?: number): RunnerState {
   const current = nextKey(state);
   if (current === undefined) return { ...state, current: undefined, phase: { kind: 'finish', since } };
-  const step = findStep(state, current)!;
-  const item = items.find((candidate) => candidate.id === step.itemId);
-  const timed = state.timersEnabled && item?.workSec !== undefined;
-  return { ...state, current, phase: timed ? { kind: 'ready', since } : { kind: 'work', since, side: 1 } };
+  if (!state.timersEnabled) return { ...state, current, phase: { kind: 'work', since, side: 1 } };
+  return { ...state, current, phase: { kind: 'ready', since, ...(restEndedAt !== undefined && { restEndedAt }) } };
 }
 
 /** After the list of remaining sets changes. */
-function refresh(state: RunnerState, items: TemplateItem[], now: number): RunnerState {
+function refresh(state: RunnerState, now: number): RunnerState {
   const { kind } = state.phase;
   if (kind === 'rest') {
     const current = nextKey(state);
-    return current === undefined ? enterNext(state, items, now) : { ...state, current };
+    return current === undefined ? enterNext(state, now) : { ...state, current };
   }
   const step = findStep(state, state.current);
   const stillValid = step && !state.done.includes(step.key) && !state.skipped.includes(step.itemId);
-  return stillValid ? state : enterNext(state, items, now);
+  return stillValid ? state : enterNext(state, now);
 }
 
 export function startRunner(
@@ -99,7 +99,17 @@ export function startRunner(
     version: 1, timersEnabled, tracking, steps: buildSteps(items), phase: { kind: 'finish', since: now },
     done: [], skipped: [], pending: [],
   };
-  return enterNext(state, items, now);
+  return enterNext(state, now);
+}
+
+/** The time a phase's clock shows: where it was paused, or now. */
+export function pausedOr(phase: RunnerPhase, now: number): number {
+  return ('pausedAt' in phase ? phase.pausedAt : undefined) ?? now;
+}
+
+/** Only a clock that is running can be paused. */
+export function canPause({ phase, timersEnabled }: RunnerState): boolean {
+  return (phase.kind === 'work' && timersEnabled) || (phase.kind === 'rest' && phase.endsAt !== undefined);
 }
 
 function timedSeconds(startedAt: number, now: number, workSec: number): number {
@@ -117,8 +127,16 @@ export function reduce(
 
   switch (event.type) {
     case 'start':
-      if (phase.kind !== 'ready' || event.key !== state.current || item?.workSec === undefined) return undefined;
-      return { state: { ...state, phase: { kind: 'work', since: now, endsAt: now + item.workSec * 1000, side: 1 } } };
+      if (phase.kind !== 'ready' || event.key !== state.current) return undefined;
+      return {
+        state: {
+          ...state,
+          phase: {
+            kind: 'work', since: now, side: 1,
+            ...(item?.workSec !== undefined && { endsAt: now + item.workSec * 1000 }),
+          },
+        },
+      };
 
     case 'side2':
       if (
@@ -128,11 +146,13 @@ export function reduce(
       return { state: { ...state, phase: { kind: 'work', since: now, endsAt: now + item.workSec * 1000, side: 2 } } };
 
     case 'done': {
-      if (phase.kind !== 'work' || event.key !== state.current || !step || !item) return undefined;
+      if (event.key !== state.current || !step || !item) return undefined;
+      // Start is optional for a set without a timer.
+      if (phase.kind !== 'work' && !(phase.kind === 'ready' && item.workSec === undefined)) return undefined;
       const type = state.tracking[item.exerciseId];
-      const measured = phase.endsAt !== undefined && item.workSec !== undefined && (type === 'time' || type === 'distance_time');
+      const measured = phase.kind === 'work' && phase.endsAt !== undefined && item.workSec !== undefined && (type === 'time' || type === 'distance_time');
       const values = measured
-        ? { ...event.values, durationSec: timedSeconds(phase.since, now, item.workSec!) }
+        ? { ...event.values, durationSec: timedSeconds(phase.since, pausedOr(phase, now), item.workSec!) }
         : event.values;
       const next: RunnerState = {
         ...state,
@@ -140,7 +160,7 @@ export function reduce(
         pending: [...state.pending, { key: step.key, doneAt: now, values }],
       };
       const upcoming = nextKey(next);
-      if (upcoming === undefined || step.restSec === 0) return { state: enterNext(next, items, now) };
+      if (upcoming === undefined || step.restSec === 0) return { state: enterNext(next, now) };
       return {
         state: {
           ...next,
@@ -154,16 +174,18 @@ export function reduce(
     }
 
     case 'tick':
-      if (phase.kind !== 'rest' || phase.endsAt === undefined || now < phase.endsAt) return undefined;
-      return { state: enterNext(state, items, phase.endsAt) };
+      if (phase.kind !== 'rest' || phase.endsAt === undefined || phase.pausedAt !== undefined || now < phase.endsAt) {
+        return undefined;
+      }
+      return { state: enterNext(state, phase.endsAt, phase.endsAt) };
 
     case 'adjustRest':
       if (phase.kind !== 'rest' || phase.endsAt === undefined) return undefined;
-      return { state: { ...state, phase: { ...phase, endsAt: Math.max(now, phase.endsAt + event.bySec * 1000) } } };
+      return { state: { ...state, phase: { ...phase, endsAt: Math.max(pausedOr(phase, now), phase.endsAt + event.bySec * 1000) } } };
 
     case 'skipRest':
       if (phase.kind !== 'rest' || event.key !== state.current) return undefined;
-      return { state: enterNext(state, items, now) };
+      return { state: enterNext(state, now) };
 
     case 'draft':
       if (!pending) return undefined;
@@ -190,19 +212,19 @@ export function reduce(
       const undone = findStep(back, event.key)!;
       // Undoing means going back to that set, even if its exercise was skipped since.
       const visible = { ...back, skipped: back.skipped.filter((id) => id !== undone.itemId) };
-      const target = enterNext({ ...visible, done: visible.steps.map((s) => s.key).filter((k) => k !== event.key) }, items, now);
+      const target = enterNext({ ...visible, done: visible.steps.map((s) => s.key).filter((k) => k !== event.key) }, now);
       return { state: { ...visible, current: event.key, phase: target.phase } };
     }
 
     case 'skipItem': {
       if (state.skipped.includes(event.itemId) || !state.steps.some((s) => s.itemId === event.itemId)) return undefined;
-      return { state: refresh({ ...state, skipped: [...state.skipped, event.itemId] }, items, now) };
+      return { state: refresh({ ...state, skipped: [...state.skipped, event.itemId] }, now) };
     }
 
     case 'restoreItem':
       if (!state.skipped.includes(event.itemId)) return undefined;
       return {
-        state: refresh({ ...state, skipped: state.skipped.filter((id) => id !== event.itemId) }, items, now),
+        state: refresh({ ...state, skipped: state.skipped.filter((id) => id !== event.itemId) }, now),
       };
 
     case 'addSet': {
@@ -216,14 +238,37 @@ export function reduce(
       };
       const steps = [...state.steps.slice(0, at), added, ...state.steps.slice(at)];
       const skipped = state.skipped.filter((id) => id !== event.itemId);
-      return { state: refresh({ ...state, steps, skipped }, items, now) };
+      return { state: refresh({ ...state, steps, skipped }, now) };
+    }
+
+    case 'pause':
+      if (!canPause(state) || (phase.kind !== 'work' && phase.kind !== 'rest') || phase.pausedAt !== undefined) {
+        return undefined;
+      }
+      return { state: { ...state, phase: { ...phase, pausedAt: now } } };
+
+    case 'resume': {
+      if ((phase.kind !== 'work' && phase.kind !== 'rest') || phase.pausedAt === undefined) return undefined;
+      const { pausedAt, ...running } = phase;
+      const shift = Math.max(0, now - pausedAt);
+      return {
+        state: {
+          ...state,
+          phase: {
+            ...running,
+            since: running.since + shift,
+            ...(running.endsAt !== undefined && { endsAt: running.endsAt + shift }),
+          },
+        },
+      };
     }
 
     case 'timers': {
       if (state.timersEnabled === event.on) return undefined;
       const stopped = { ...phase };
       if (!event.on && 'endsAt' in stopped) delete stopped.endsAt;
-      // A timed set that was waiting for Start has nothing to wait for now.
+      if (!event.on && 'pausedAt' in stopped) delete stopped.pausedAt;
+      // A set that was waiting for Start has nothing to wait for now.
       const next = !event.on && phase.kind === 'ready' ? { kind: 'work' as const, since: now, side: 1 as const } : stopped;
       return { state: { ...state, timersEnabled: event.on, phase: next } };
     }

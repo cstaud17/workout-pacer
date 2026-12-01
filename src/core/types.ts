@@ -77,11 +77,15 @@ export interface RunnerStep {
   restSec: number;
 }
 
-/** `since` is when the phase began; `endsAt` is set only while a timer runs. */
+/**
+ * `since` is when the phase began; `endsAt` is set only while a timer runs.
+ * While `pausedAt` is set the clock stands still there; resuming shifts the other times.
+ */
 export type RunnerPhase =
-  | { kind: 'ready'; since: number }
-  | { kind: 'work'; since: number; endsAt?: number; side: 1 | 2 }
-  | { kind: 'rest'; since: number; endsAt?: number }
+  /** Waiting for Start, so there is time to read the notes. */
+  | { kind: 'ready'; since: number; restEndedAt?: number }
+  | { kind: 'work'; since: number; endsAt?: number; pausedAt?: number; side: 1 | 2 }
+  | { kind: 'rest'; since: number; endsAt?: number; pausedAt?: number }
   | { kind: 'finish'; since: number };
 
 /** A set that is done but not saved yet. */

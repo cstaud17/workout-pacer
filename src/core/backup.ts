@@ -61,6 +61,7 @@ const runnerState = shape({
   current: optional(id),
   phase: shape({
     kind: oneOf('ready', 'work', 'rest', 'finish'), since: amount, endsAt: optional(amount),
+    pausedAt: optional(amount), restEndedAt: optional(amount),
     side: optional((value) => value === 1 || value === 2),
   }),
   done: listOf(id),

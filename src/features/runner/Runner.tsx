@@ -4,7 +4,7 @@ import { beep, unlockSound } from '../../components/sound';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { useWakeLock } from '../../components/useWakeLock';
 import { formatSet, lastSessionLogs } from '../../core/prefill';
-import { findStep } from '../../core/runner';
+import { canPause, findStep, pausedOr } from '../../core/runner';
 import { formatTarget } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
 import type { LogValues, PendingLog, RunnerState } from '../../core/types';
@@ -17,6 +17,8 @@ import { WorkoutDrawer } from './WorkoutDrawer';
 
 const homeBack = { route: { name: 'home' }, label: 'Home' } as const;
 const restButton = 'min-h-14 min-w-16 rounded-2xl bg-slate-800 text-lg font-semibold active:bg-slate-700';
+/** Up to three share a row, so they are tighter than the usual buttons. */
+const actionButton = (main: boolean) => `${main ? primaryButton : secondaryButton} flex-1 !px-2`;
 /** A second tap this soon is a double tap, not a decision about the next screen. */
 const DOUBLE_TAP_MS = 400;
 
@@ -43,7 +45,8 @@ function useClock(data: RunnerData, state: RunnerState, onTick: () => void): num
     const look = () => {
       const current = Date.now();
       const { data: { settings }, state: { phase }, onTick: tick } = latest.current;
-      if ((phase.kind === 'rest' || phase.kind === 'work') && phase.endsAt !== undefined) {
+      const running = (phase.kind === 'rest' || phase.kind === 'work') && phase.pausedAt === undefined;
+      if (running && phase.endsAt !== undefined) {
         const alert = dueAlert(phase.since, phase.endsAt, before, current);
         if (alert && settings.sound) beep(settings.soundMode ?? 'mix', alert === 'warning').catch(() => undefined);
         if (alert && settings.vibrate) navigator.vibrate?.(alert === 'end' ? [200, 100, 200] : 100);
@@ -137,8 +140,10 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
     );
   }
 
-  const left = 'endsAt' in phase && phase.endsAt !== undefined ? secondsLeft(phase.endsAt, now) : undefined;
-  const elapsed = formatClock((now - phase.since) / 1000);
+  const clock = pausedOr(phase, now);
+  const paused = 'pausedAt' in phase && phase.pausedAt !== undefined;
+  const left = 'endsAt' in phase && phase.endsAt !== undefined ? secondsLeft(phase.endsAt, clock) : undefined;
+  const elapsed = formatClock((clock - phase.since) / 1000);
   const itemSets = state.steps.filter((other) => other.itemId === item?.id);
   const setLabel = step && item && (
     <>Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item)}</>
@@ -175,14 +180,27 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
                 Done with set
               </button>
             )}
-            {pending ? (
-              <PendingActions
-                main={primary}
-                onSave={() => tap({ type: 'saveLog', key: pending.key })}
-              />
-            ) : (
-              primary && <button type="button" className={primaryButton} onClick={primary.run}>{primary.label}</button>
-            )}
+            <div className="flex gap-3">
+              {canPause(state) && (
+                <button type="button" className={actionButton(false)} onClick={() => tap({ type: paused ? 'resume' : 'pause' })}>
+                  {paused ? 'Resume' : 'Pause'}
+                </button>
+              )}
+              {/* Start is optional when there is no timer to run. */}
+              {phase.kind === 'ready' && item?.workSec === undefined && step && !pending && (
+                <button type="button" className={actionButton(false)} onClick={() => tap({ type: 'done', key: step.key })}>
+                  Done
+                </button>
+              )}
+              {primary && (
+                <button type="button" className={actionButton(!pending)} onClick={primary.run}>{primary.label}</button>
+              )}
+              {pending && (
+                <button type="button" className={actionButton(true)} onClick={() => tap({ type: 'saveLog', key: pending.key })}>
+                  Save set
+                </button>
+              )}
+            </div>
           </>
         }
       >
@@ -210,17 +228,21 @@ function ActiveRunner({ data, state }: { data: RunnerData; state: RunnerState })
               {last.length > 0 && (
                 <p className="text-slate-400">Last: {last.map((log) => formatSet(log)).join(', ')}</p>
               )}
+              {phase.kind === 'ready' && phase.restEndedAt !== undefined && (
+                <p className="text-slate-400">Rest ended {formatClock((now - phase.restEndedAt) / 1000)} ago</p>
+              )}
               {phase.kind === 'work' && phase.endsAt !== undefined ? (
                 <>
                   <BigTime left={left} fallback={elapsed} />
                   {item?.perSide && <p className="text-center text-slate-300">Side {phase.side} of 2</p>}
                 </>
               ) : (
-                <p className="text-center text-3xl font-bold text-slate-400 tabular-nums">{elapsed}</p>
+                phase.kind === 'work' && state.timersEnabled && <BigTime fallback={elapsed} />
               )}
             </>
           )
         )}
+        {paused && <p role="status" className="text-center font-semibold text-amber-300">Paused</p>}
         {pending && (
           <PendingCard
             key={pending.key}
@@ -258,20 +280,6 @@ function BigTime({ left, fallback }: { left?: number; fallback: string }) {
     >
       {left < 0 ? `+${formatClock(-left)}` : formatClock(left)}
     </p>
-  );
-}
-
-interface PendingActionsProps {
-  main: { label: string; run: () => void } | null;
-  onSave: () => void;
-}
-
-function PendingActions({ main, onSave }: PendingActionsProps) {
-  return (
-    <div className={main ? 'grid grid-cols-2 gap-3' : ''}>
-      {main && <button type="button" className={secondaryButton} onClick={main.run}>{main.label}</button>}
-      <button type="button" className={primaryButton} onClick={onSave}>Save set</button>
-    </div>
   );
 }
 
