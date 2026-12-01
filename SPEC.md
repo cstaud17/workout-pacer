@@ -33,6 +33,7 @@ I have more exercises I want to do than time in the gym. I lose time in three pl
 - Use the **Screen Wake Lock API** to keep the screen on during an active workout.
 - Make every timer **timestamp-based**: store `endsAt`, never count down ticks. Then the timer is correct the moment you unlock the phone.
 - Play an audio beep and vibrate (Android) when a timer ends, as long as the app is in the foreground.
+- **Test early in Phase 3 on the real phone:** iPhones have no web vibration, the silent switch may mute beeps, and wake lock in home-screen apps needs about iOS 18.4 or later.
 
 If lock-screen alerts turn out to matter a lot, port to **React Native/Expo** later (`expo-notifications` supports scheduled local notifications). Keep the logic layer framework-agnostic (pure TS in `src/core/`) so that port is cheap.
 
@@ -55,18 +56,20 @@ If lock-screen alerts turn out to matter a lot, port to **React Native/Expo** la
 The workout is a state machine:
 
 ```
-READY → WORK (set n, optional timer) → LOG (weight/reps) → REST (timer) → next set … → next exercise … → SUMMARY
+READY → WORK (set n, optional timer) → "Done" → REST (timer running, LOG weight/reps meanwhile) → next set … → next exercise … → SUMMARY
 ```
 
 - **Timer toggle:** global setting plus a per-workout override. With timers off, the runner still steps through sets; it just doesn't count down.
 - **Logging screen** must be fast:
   - Prefilled with **last session's numbers** for that set, so "same as last time" is one tap.
   - Big +/− steppers (weight increment configurable, e.g. 5 lb; reps ±1).
-  - Logging a set automatically starts the rest timer.
+  - Tapping "Done" at the end of a set starts the rest timer immediately; logging happens while it runs, so time spent logging never adds to rest.
+  - If rest ends before the set is logged, the log entry stays open and nothing is lost.
 - **Rest timer:** big countdown, +15s / −15s / skip, beep at 0, warning at 10s.
 - **Notes drawer:** collapsed by default and expanded with one tap (or swipe up). Shows the exercise cues plus last session's numbers and notes. Exercise cues can be edited from here.
 - **Session notes:** quick per-set or per-exercise note ("left shoulder felt off"), separate from the permanent cues.
 - **Mid-workout controls:** skip exercise, swap to an alternative (machine taken), reorder the remaining exercises, add a set, end early.
+- **Superset-ready:** steps are modeled so that items sharing a `supersetGroup` can alternate. The UI for this ships in Phase 6, but the state machine must not need a rewrite.
 - **Crash-safe:** persist workout state after every action so a refresh, app kill, or phone restart resumes exactly where you were.
 
 ### 3.4 History & analytics
@@ -112,14 +115,16 @@ Exercise {
   archived: boolean;
 }
 
-Split { id: string; name: string; templateIds: string[]; nextIndex: number; active: boolean; }
+// Owns its templates and their order; templates don't point back.
+Split { id: string; name: string; templateIds: string[]; nextIndex: number; active: boolean; archived: boolean; }
 
 Template {
-  id: string; name: string; splitId?: string;
+  id: string; name: string;
   items: TemplateItem[];
   archived: boolean;
 }
 TemplateItem {
+  id: string;                // this slot; an exercise can appear twice
   exerciseId: string; sets: number;
   repMin?: number; repMax?: number;
   workSec?: number;          // optional work timer (timed sets)
@@ -127,6 +132,8 @@ TemplateItem {
   priority: 'core' | 'optional';
   supersetGroup?: string;    // items sharing a group alternate
 }
+
+RunnerState { version: number; }   // placeholder; fields designed in Phase 3
 
 Session {
   id: string; templateId?: string;
@@ -139,15 +146,21 @@ Session {
 }
 
 SetLog {
-  id: string; sessionId: string; exerciseId: string;
+  id: string; sessionId: string;
+  exerciseId: string;        // what was actually performed (differs after a swap)
+  itemId?: string;           // the planned TemplateItem.id; absent if unplanned
   setIndex: number; type: 'warmup' | 'working' | 'drop';
-  weight?: number; reps?: number; durationSec?: number; distance?: number;
+  weight?: number; weightUnit?: 'lb' | 'kg';   // unit when logged; set whenever weight is
+  reps?: number; durationSec?: number;
+  distance?: number;         // always meters
   rir?: number; note?: string;
   completedAt: number;
 }
 
-Settings { units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; vibrate: boolean; defaultRestSec: number; lastBackupAt?: number; }
+Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; vibrate: boolean; defaultRestSec: number; lastBackupAt?: number; }
 ```
+
+The implemented types are in `src/core/types.ts`; keep this section in sync with them.
 
 Index `SetLog` on `[exerciseId+completedAt]` and `sessionId`.
 
@@ -177,13 +190,13 @@ Each phase ends with something usable on my phone.
 | # | Phase | Done when |
 |---|---|---|
 | 0 | Scaffold: Vite/React/TS/Tailwind, Dexie schema, PWA manifest, deploy pipeline | App installs to the phone home screen and works offline |
-| 1 | Exercise library + markdown cues | Can create/edit exercises and view cues |
+| 1 | Exercise library + markdown cues + Obsidian import | Can create/edit exercises and view cues; old exercise guide imported |
 | 2 | Templates + splits, "Next up" home screen, template time estimate | Can build my PPL split |
-| 3 | **Workout runner:** state machine, timestamp timers, wake lock, logging with prefill, notes drawer, crash-safe resume | Can run a full real workout |
+| 3 | **Workout runner:** state machine, timestamp timers, wake lock, logging with prefill, notes drawer, crash-safe resume, JSON backup export/import | Can run a full real workout; backup file restores all data |
 | 4 | Summary screen + history list + per-exercise charts (top set, e1RM, PRs) | Can see progress graphs |
 | 5 | Time budget mode + pacing + cut suggestions + adherence stats | Projected finish time works in the gym |
-| 6 | Supersets, swaps/reorder, progression hints, set types/RIR | — |
-| 7 | Obsidian import/export, JSON/CSV backup | Old exercise guide imported; workouts export to vault |
+| 6 | Supersets UI, swaps/reorder, progression hints, set types/RIR | — |
+| 7 | Obsidian export, CSV export, "last backup" reminder | Workouts export to vault |
 
 **Phase 3 is the MVP.** Use the app in the real gym after Phase 3 and adjust before building analytics.
 
@@ -214,4 +227,5 @@ After each phase: test on the phone, note what felt slow, then start the next ph
 
 - [ ] PWA (v1 plan) vs. Expo native: depends on whether lock-screen rest alerts are a must-have.
 - [ ] Per-set work timers: useful for timed sets/holds, but for normal lifting a set ends when you're done. The default is probably "timer off for work, on for rest."
+- [ ] Obsidian import format (needed for Phase 1): paste the current exercise guide note so the parser matches it.
 - [ ] Exact Obsidian export format: paste a current workout log note so the exporter matches it.
