@@ -219,3 +219,13 @@ test('only a running clock can be paused', () => {
   expect(go(paused, { type: 'timers', on: false }, 2, items).phase).toEqual({ kind: 'rest', since: 0 });
   expect(go(paused, { type: 'skipRest', key: 'a:1' }, 2, items).phase).toEqual({ kind: 'ready', since: 2 });
 });
+
+test('a countdown on a lifting set is optional and never shortens the log', () => {
+  const C = item('c', { sets: 1, workSec: 45 });
+  const types = { 'ex-c': 'distance_time' } as const;
+  const s = startRunner([C], types, true, 0);
+  expect(go(s, done('c:0'), 5, [C]).pending[0]!.values).toEqual({ reps: 8 });
+  const working = go(s, { type: 'start', key: 'c:0' }, 0, [C]);
+  expect(working.phase).toMatchObject({ kind: 'work', endsAt: 45_000 });
+  expect(go(working, done('c:0'), 70_000, [C]).pending[0]!.values.durationSec).toBe(70);
+});

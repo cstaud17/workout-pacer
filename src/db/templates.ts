@@ -1,22 +1,25 @@
 import { duplicateMessage, findByName } from '../core/exercise';
 import { duplicateTemplate, type TemplateFields } from '../core/template';
-import type { Exercise, Split, Template } from '../core/types';
+import type { Exercise, Settings, Split, Template } from '../core/types';
 import { db } from './db';
+import { getSettings } from './settings';
 
 export interface Plan {
   exercises: Exercise[];
   templates: Template[];
   splits: Split[];
+  settings: Settings;
 }
 
 /** Everything the planning screens need. Small enough to load whole. */
 export async function loadPlan(): Promise<Plan> {
-  const [exercises, templates, splits] = await Promise.all([
+  const [exercises, templates, splits, settings] = await Promise.all([
     db.exercises.toArray(),
     db.templates.toArray(),
     db.splits.toArray(),
+    getSettings(),
   ]);
-  return { exercises, templates, splits };
+  return { exercises, templates, splits, settings };
 }
 
 /** Creates (no id) or updates a template. Rejects duplicate names at the moment of saving. */

@@ -107,6 +107,11 @@ export function pausedOr(phase: RunnerPhase, now: number): number {
   return ('pausedAt' in phase ? phase.pausedAt : undefined) ?? now;
 }
 
+/** Only when time is the target does a set have to be started. */
+export function startIsOptional(state: RunnerState, item: TemplateItem): boolean {
+  return item.workSec === undefined || state.tracking[item.exerciseId] !== 'time';
+}
+
 /** Only a clock that is running can be paused. */
 export function canPause({ phase, timersEnabled }: RunnerState): boolean {
   return (phase.kind === 'work' && timersEnabled) || (phase.kind === 'rest' && phase.endsAt !== undefined);
@@ -147,12 +152,11 @@ export function reduce(
 
     case 'done': {
       if (event.key !== state.current || !step || !item) return undefined;
-      // Start is optional for a set without a timer.
-      if (phase.kind !== 'work' && !(phase.kind === 'ready' && item.workSec === undefined)) return undefined;
       const type = state.tracking[item.exerciseId];
+      if (phase.kind !== 'work' && !(phase.kind === 'ready' && startIsOptional(state, item))) return undefined;
       const measured = phase.kind === 'work' && phase.endsAt !== undefined && item.workSec !== undefined && (type === 'time' || type === 'distance_time');
       const values = measured
-        ? { ...event.values, durationSec: timedSeconds(phase.since, pausedOr(phase, now), item.workSec!) }
+        ? { ...event.values, durationSec: timedSeconds(phase.since, pausedOr(phase, now), type === 'time' ? item.workSec! : Infinity) }
         : event.values;
       const next: RunnerState = {
         ...state,

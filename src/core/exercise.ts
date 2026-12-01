@@ -1,7 +1,9 @@
+import { effectiveWorkSec } from './defaults';
 import type { Exercise, TrackingType } from './types';
 import { safeWebUrl } from './url';
 
-export const DEFAULT_REST_SEC = 90;
+export const DEFAULT_REST_SEC = 30;
+export const DEFAULT_WORK_SEC = 45;
 export const MAX_REST_SEC = 3600;
 
 export const TRACKING_LABELS: Record<TrackingType, string> = {
@@ -27,15 +29,17 @@ export interface ExerciseDraft {
   referenceUrl: string;
   alternativeIds: string[];
   defaultRestSec: string;
+  /** Blank means no timer. */
+  defaultWorkSec: string;
 }
 
 export type ExerciseFields = Omit<Exercise, 'id' | 'archived'>;
-export type DraftErrors = Partial<Record<'name' | 'referenceUrl' | 'defaultRestSec', string>>;
+export type DraftErrors = Partial<Record<'name' | 'referenceUrl' | 'defaultRestSec' | 'defaultWorkSec', string>>;
 export type ValidationResult =
   | { ok: true; fields: ExerciseFields }
   | { ok: false; errors: DraftErrors };
 
-export function emptyDraft(restSec = DEFAULT_REST_SEC): ExerciseDraft {
+export function emptyDraft(restSec = DEFAULT_REST_SEC, workSec = DEFAULT_WORK_SEC): ExerciseDraft {
   return {
     name: '',
     muscleGroups: [],
@@ -45,10 +49,12 @@ export function emptyDraft(restSec = DEFAULT_REST_SEC): ExerciseDraft {
     referenceUrl: '',
     alternativeIds: [],
     defaultRestSec: String(restSec),
+    defaultWorkSec: workSec > 0 ? String(workSec) : '',
   };
 }
 
-export function toDraft(exercise: Exercise): ExerciseDraft {
+export function toDraft(exercise: Exercise, defaultWorkSec = DEFAULT_WORK_SEC): ExerciseDraft {
+  const workSec = effectiveWorkSec(exercise, defaultWorkSec);
   return {
     name: exercise.name,
     muscleGroups: exercise.muscleGroups,
@@ -58,6 +64,7 @@ export function toDraft(exercise: Exercise): ExerciseDraft {
     referenceUrl: exercise.referenceUrl ?? '',
     alternativeIds: exercise.alternativeIds,
     defaultRestSec: String(exercise.defaultRestSec),
+    defaultWorkSec: workSec > 0 ? String(workSec) : '',
   };
 }
 
@@ -107,7 +114,12 @@ export function validateDraft(draft: ExerciseDraft, existing: Exercise[], id?: s
   const defaultRestSec = parseRestSec(draft.defaultRestSec);
   if (defaultRestSec === undefined) errors.defaultRestSec = `Enter whole seconds from 0 to ${MAX_REST_SEC}.`;
 
-  if (Object.keys(errors).length > 0 || defaultRestSec === undefined) return { ok: false, errors };
+  const defaultWorkSec = parseRestSec(draft.defaultWorkSec.trim() || '0');
+  if (defaultWorkSec === undefined) {
+    errors.defaultWorkSec = `Enter whole seconds up to ${MAX_REST_SEC}, or leave blank for no timer.`;
+  }
+
+  if (Object.keys(errors).length > 0 || defaultRestSec === undefined || defaultWorkSec === undefined) return { ok: false, errors };
   const equipment = cleanName(draft.equipment);
   return {
     ok: true,
@@ -120,6 +132,7 @@ export function validateDraft(draft: ExerciseDraft, existing: Exercise[], id?: s
       ...(referenceUrl && { referenceUrl }),
       alternativeIds: draft.alternativeIds.filter((alternativeId) => alternativeId !== id),
       defaultRestSec,
+      defaultWorkSec,
     },
   };
 }

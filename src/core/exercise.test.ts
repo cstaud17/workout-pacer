@@ -17,9 +17,9 @@ test('names match ignoring case, spacing and punctuation, including archived one
 
 test('reports every invalid field', () => {
   const result = validateDraft(
-    { ...emptyDraft(), name: ' - ', referenceUrl: 'javascript:alert(1)', defaultRestSec: '1.5' }, [],
+    { ...emptyDraft(), name: ' - ', referenceUrl: 'javascript:alert(1)', defaultRestSec: '1.5', defaultWorkSec: 'x' }, [],
   );
-  expect(!result.ok && Object.keys(result.errors).sort()).toEqual(['defaultRestSec', 'name', 'referenceUrl']);
+  expect(!result.ok && Object.keys(result.errors).sort()).toEqual(['defaultRestSec', 'defaultWorkSec', 'name', 'referenceUrl']);
 });
 
 test('rejects a duplicate but lets an exercise keep its own name', () => {
@@ -39,13 +39,13 @@ test('cleans fields, drops blanks and never lists itself as an alternative', () 
     ok: true,
     fields: {
       name: 'Star row', muscleGroups: [], trackingType: 'weight_reps', cues: 'hi',
-      alternativeIds: ['2'], defaultRestSec: 90,
+      alternativeIds: ['2'], defaultRestSec: 30, defaultWorkSec: 45,
     },
   });
 });
 
 test('an exercise survives draft conversion', () => {
-  const exercise = make({ equipment: 'Cable', referenceUrl: 'https://example.com/a' });
+  const exercise = make({ defaultWorkSec: 0, equipment: 'Cable', referenceUrl: 'https://example.com/a' });
   const { id, archived, ...fields } = exercise;
   expect(archived).toBe(false);
   expect(validateDraft(toDraft(exercise), [exercise], id)).toEqual({ ok: true, fields });

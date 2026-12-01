@@ -73,7 +73,8 @@ const TABLES: Record<keyof BackupData, Check> = {
   exercises: shape({
     id, name: text, muscleGroups: listOf(text), equipment: optional(text),
     trackingType, cues: text,
-    referenceUrl: optional(text), alternativeIds: listOf(id), defaultRestSec: amount, archived: flag,
+    referenceUrl: optional(text), alternativeIds: listOf(id), defaultRestSec: amount,
+    defaultWorkSec: optional(amount), archived: flag,
   }),
   splits: shape({ id, name: text, templateIds: listOf(id), nextIndex: whole, active: flag, archived: flag }),
   templates: shape({ id, name: text, items: listOf(item), archived: flag }),
@@ -91,7 +92,7 @@ const TABLES: Record<keyof BackupData, Check> = {
   }),
   settings: shape({
     id: oneOf('settings'), units, weightStep: positive, timersEnabled: flag, sound: flag, vibrate: flag,
-    defaultRestSec: amount, soundMode: optional(oneOf('mix', 'loud')), lastBackupAt: optional(amount),
+    defaultRestSec: amount, defaultWorkSec: optional(amount), soundMode: optional(oneOf('mix', 'loud')), lastBackupAt: optional(amount),
   }),
 };
 

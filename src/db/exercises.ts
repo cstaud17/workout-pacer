@@ -1,4 +1,5 @@
 import { cleanName, duplicateMessage, findByName, type ExerciseFields } from '../core/exercise';
+import { changeExerciseItems, type ItemChange } from '../core/defaults';
 import { planImport, type ImportItem } from '../core/importGuide';
 import type { Exercise } from '../core/types';
 import { db } from './db';
@@ -13,9 +14,12 @@ export function listExercises(): Promise<Exercise[]> {
   return db.exercises.toArray();
 }
 
-/** Creates (no id) or updates an exercise. Rejects duplicate names at the moment of saving. */
-export function saveExercise(fields: ExerciseFields, id?: string): Promise<string> {
-  return db.transaction('rw', db.exercises, async () => {
+/**
+ * Creates (no id) or updates an exercise. Rejects duplicate names at the moment of saving.
+ * `inWorkouts` also changes the workouts that use it.
+ */
+export function saveExercise(fields: ExerciseFields, id?: string, inWorkouts?: ItemChange): Promise<string> {
+  return db.transaction('rw', db.exercises, db.templates, async () => {
     const all = await db.exercises.toArray();
     const duplicate = findByName(all, fields.name, id);
     if (duplicate) throw new Error(duplicateMessage(duplicate));
@@ -23,6 +27,9 @@ export function saveExercise(fields: ExerciseFields, id?: string): Promise<strin
     if (id !== undefined && !current) throw new Error('This exercise no longer exists.');
     const saved: Exercise = { ...fields, id: id ?? crypto.randomUUID(), archived: current?.archived ?? false };
     await db.exercises.put(saved);
+    if (inWorkouts) {
+      await db.templates.bulkPut(changeExerciseItems(await db.templates.toArray(), saved.id, inWorkouts));
+    }
     return saved.id;
   });
 }

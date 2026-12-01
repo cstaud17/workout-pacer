@@ -1,4 +1,4 @@
-import { DEFAULT_REST_SEC } from './exercise';
+import { DEFAULT_REST_SEC, DEFAULT_WORK_SEC } from './exercise';
 import type { Settings, Units } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   soundMode: 'mix',
   vibrate: true,
   defaultRestSec: DEFAULT_REST_SEC,
+  defaultWorkSec: DEFAULT_WORK_SEC,
 };
 
 /** Fills in anything the saved row lacks, so older rows keep working. */

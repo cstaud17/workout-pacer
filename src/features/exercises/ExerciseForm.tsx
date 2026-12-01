@@ -7,37 +7,41 @@ import {
 } from '../../core/exercise';
 import type { Route } from '../../core/route';
 import type { Exercise } from '../../core/types';
-import { listExercises, saveExercise } from '../../db/exercises';
-import { getSettings } from '../../db/settings';
+import { saveExercise } from '../../db/exercises';
+import { loadPlan, type Plan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 import { MuscleChips, TrackingSelect } from './ExerciseFields';
 
 /** Waits for the data, so the form starts from the saved values exactly once. */
 export function ExerciseForm({ id }: { id?: string }) {
-  const { data, error } = useLiveQuery(listExercises);
-  const { data: settings, error: settingsError } = useLiveQuery(getSettings);
-  const exercise = data?.find((candidate) => candidate.id === id);
-  if (!data || !settings || (id !== undefined && !exercise)) {
+  const { data, error } = useLiveQuery(loadPlan);
+  const exercise = data?.exercises.find((candidate) => candidate.id === id);
+  if (!data || (id !== undefined && !exercise)) {
     return (
       <Screen
-        title={data && settings ? 'Exercise not found' : 'Exercise'}
+        title={data ? 'Exercise not found' : 'Exercise'}
         back={{ route: { name: 'exercises' }, label: 'Exercises' }}
       >
-        {(error || settingsError) && <ErrorNote>Could not load: {error || settingsError}</ErrorNote>}
+        {error && <ErrorNote>Could not load exercises: {error}</ErrorNote>}
       </Screen>
     );
   }
-  return <LoadedForm exercise={exercise} all={data} restSec={settings.defaultRestSec} />;
+  return <LoadedForm exercise={exercise} plan={data} />;
 }
 
 interface LoadedFormProps {
   exercise?: Exercise;
-  all: Exercise[];
-  restSec: number;
+  plan: Plan;
 }
 
-function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
-  const [initial] = useState(() => (exercise ? toDraft(exercise) : emptyDraft(restSec)));
+function LoadedForm({ exercise, plan }: LoadedFormProps) {
+  const { exercises: all, templates, settings } = plan;
+  const [initial] = useState(() =>
+    exercise
+      ? toDraft(exercise, settings.defaultWorkSec)
+      : emptyDraft(settings.defaultRestSec, settings.defaultWorkSec),
+  );
+  const [inWorkouts, setInWorkouts] = useState(true);
   const [draft, setDraft] = useState<ExerciseDraft>(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [saveError, setSaveError] = useState('');
@@ -50,6 +54,11 @@ function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
   const others = filterExercises(all, '', false).filter((other) => other.id !== exercise?.id);
   const hiddenAlternatives = all.filter((other) => other.archived && draft.alternativeIds.includes(other.id));
 
+  const restChanged = draft.defaultRestSec !== initial.defaultRestSec;
+  const workChanged = draft.defaultWorkSec !== initial.defaultWorkSec;
+  const usedIn = templates.filter((template) => template.items.some((item) => item.exerciseId === exercise?.id));
+  const offerWorkouts = (restChanged || workChanged) && usedIn.length > 0;
+
   const save = async () => {
     const result = validateDraft(draft, all, exercise?.id);
     setErrors(result.ok ? {} : result.errors);
@@ -57,7 +66,11 @@ function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
     if (!result.ok) return;
     setSaving(true);
     try {
-      const id = await saveExercise(result.fields, exercise?.id);
+      const { defaultRestSec, defaultWorkSec } = result.fields;
+      const change = offerWorkouts && inWorkouts
+        ? { ...(restChanged && { restSec: defaultRestSec }), ...(workChanged && { workSec: defaultWorkSec }) }
+        : undefined;
+      const id = await saveExercise(result.fields, exercise?.id, change);
       leaveForm({ name: 'exercise', id });
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error));
@@ -113,7 +126,7 @@ function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
           {preview ? 'Edit cues' : 'Preview cues'}
         </button>
       </div>
-      <Field label="Default rest (seconds)" error={errors.defaultRestSec}>
+      <Field label="Rest (seconds)" error={errors.defaultRestSec}>
         <input
           className={inputClass}
           inputMode="numeric"
@@ -121,6 +134,25 @@ function LoadedForm({ exercise, all, restSec }: LoadedFormProps) {
           onChange={(e) => set({ defaultRestSec: e.target.value })}
         />
       </Field>
+      <Field label="Set timer (seconds)" hint="Counts down each set and beeps. Blank for none." error={errors.defaultWorkSec}>
+        <input
+          className={inputClass}
+          inputMode="numeric"
+          value={draft.defaultWorkSec}
+          onChange={(e) => set({ defaultWorkSec: e.target.value })}
+        />
+      </Field>
+      {offerWorkouts && (
+        <label className="flex min-h-12 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-6 shrink-0 accent-emerald-500"
+            checked={inWorkouts}
+            onChange={(e) => setInWorkouts(e.target.checked)}
+          />
+          Also change it in: {usedIn.map((template) => template.name).join(', ')}
+        </label>
+      )}
       <Field label="Video / reference link" error={errors.referenceUrl}>
         <input
           className={inputClass}

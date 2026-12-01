@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Markdown } from '../../components/Markdown';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
+import { effectiveWorkSec } from '../../core/defaults';
 import { TRACKING_LABELS } from '../../core/exercise';
 import { formatRoute } from '../../core/route';
 import { safeWebUrl } from '../../core/url';
-import { listExercises, setArchived } from '../../db/exercises';
+import { setArchived } from '../../db/exercises';
+import { loadPlan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
 export function ExerciseView({ id }: { id: string }) {
-  const { data, error } = useLiveQuery(listExercises);
+  const { data: plan, error } = useLiveQuery(loadPlan);
+  const data = plan?.exercises;
   const [actionError, setActionError] = useState('');
   const back = { route: { name: 'exercises' }, label: 'Exercises' } as const;
   const exercise = data?.find((candidate) => candidate.id === id);
@@ -23,11 +26,13 @@ export function ExerciseView({ id }: { id: string }) {
 
   const alternatives = data!.filter((other) => exercise.alternativeIds.includes(other.id));
   const link = exercise.referenceUrl && safeWebUrl(exercise.referenceUrl);
+  const workSec = effectiveWorkSec(exercise, plan!.settings.defaultWorkSec);
   const details = [
     ['Muscles', exercise.muscleGroups.join(', ')],
     ['Equipment', exercise.equipment],
     ['Tracking', TRACKING_LABELS[exercise.trackingType]],
     ['Rest', `${exercise.defaultRestSec} s`],
+    ['Set timer', workSec > 0 ? `${workSec} s` : 'None'],
   ].filter(([, value]) => value);
 
   const toggleArchived = () => {

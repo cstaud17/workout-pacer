@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { ErrorNote, Field, inputClass, Screen } from '../../components/ui';
+import { ErrorNote, Field, inputClass, Screen, secondaryButton } from '../../components/ui';
 import { parseRestSec } from '../../core/exercise';
 import { changeUnits, parseWeightStep } from '../../core/settings';
 import type { Settings, Units } from '../../core/types';
-import { getSettings, saveSettings } from '../../db/settings';
+import { applyEverywhere, getSettings, saveSettings } from '../../db/settings';
 import { useLiveQuery } from '../../db/useLiveQuery';
 import { BackupSection } from './BackupSection';
 import { PhoneTest } from './PhoneTest';
@@ -41,11 +41,32 @@ export function SettingsScreen() {
               onSave={(weightStep) => save({ weightStep })}
             />
             <NumberField
-              label="Rest for new exercises (seconds)"
+              label="Default rest (seconds)"
               value={data.defaultRestSec}
               parse={parseRestSec}
               error="Enter whole seconds from 0 to 3600."
               onSave={(defaultRestSec) => save({ defaultRestSec })}
+            />
+            <ApplyButton
+              label={`Use ${data.defaultRestSec} s rest everywhere`}
+              question={`Set rest to ${data.defaultRestSec} seconds for every exercise and workout? This replaces any you set yourself.`}
+              apply={() => applyEverywhere('rest', data.defaultRestSec)}
+            />
+            <NumberField
+              label="Default set timer (seconds, 0 for none)"
+              value={data.defaultWorkSec}
+              parse={parseRestSec}
+              error="Enter whole seconds from 0 to 3600."
+              onSave={(defaultWorkSec) => save({ defaultWorkSec })}
+            />
+            <ApplyButton
+              label={data.defaultWorkSec > 0 ? `Use ${data.defaultWorkSec} s set timer everywhere` : 'Remove set timers everywhere'}
+              question={`${
+                data.defaultWorkSec > 0
+                  ? `Set the set timer to ${data.defaultWorkSec} seconds`
+                  : 'Remove the set timer'
+              } for every exercise and workout? This replaces any you set yourself. Timed exercises, such as planks, keep theirs.`}
+              apply={() => applyEverywhere('work', data.defaultWorkSec)}
             />
             <Switch label="Timers" on={data.timersEnabled} onChange={(timersEnabled) => save({ timersEnabled })} />
             <Switch label="Sound" on={data.sound} onChange={(sound) => save({ sound })} />
@@ -83,6 +104,30 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+interface ApplyButtonProps {
+  label: string;
+  question: string;
+  apply: () => Promise<void>;
+}
+
+function ApplyButton({ label, question, apply }: ApplyButtonProps) {
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const run = () => {
+    setMessage('');
+    setError('');
+    if (!window.confirm(question)) return;
+    apply().then(() => setMessage('Done.'), (e: unknown) => setError(`Nothing was changed: ${String(e)}`));
+  };
+  return (
+    <div className="space-y-2">
+      <button type="button" className={`${secondaryButton} !text-base`} onClick={run}>{label}</button>
+      {message && <p role="status" className="text-sm text-emerald-400">{message}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   );
 }
 

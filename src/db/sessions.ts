@@ -65,6 +65,7 @@ export function startSession(request: StartRequest): Promise<void> {
   return db.transaction('rw', db.sessions, db.templates, db.exercises, db.settings, async () => {
     if (await findActive()) throw new Error('A workout is already open.');
     const exercises = await db.exercises.toArray();
+    const settings = await getSettings();
     let title = 'One-off workout';
     let plannedItems: TemplateItem[];
     if (request.kind === 'template') {
@@ -77,14 +78,13 @@ export function startSession(request: StartRequest): Promise<void> {
       plannedItems = request.exerciseIds.flatMap((id) => {
         const exercise = byId.get(id);
         if (!exercise) return [];
-        const result = parseItem(newItemDraft(exercise, crypto.randomUUID()), exercise.trackingType);
+        const result = parseItem(newItemDraft(exercise, crypto.randomUUID(), settings.defaultWorkSec), exercise.trackingType);
         if ('item' in result) return [result.item];
         throw new Error(`${exercise.name}: ${result.error}`);
       });
       if (plannedItems.length === 0) throw new Error('Pick at least one exercise.');
     }
     const now = Date.now();
-    const settings = await getSettings();
     await db.sessions.add({
       id: crypto.randomUUID(),
       ...(request.kind === 'template' && {

@@ -1,4 +1,5 @@
 import { cleanName, duplicateMessage, findByName, MAX_REST_SEC, nameKey } from './exercise';
+import { effectiveWorkSec } from './defaults';
 import { parseSuggestion } from './suggestion';
 import { fromYards, toYards as yards } from './units';
 import type { Exercise, Priority, Template, TemplateItem, TrackingType } from './types';
@@ -36,15 +37,16 @@ const toYards = (meters: number | undefined) =>
   meters === undefined ? undefined : yards(meters);
 
 /** Prefilled from the exercise's imported suggestion, if it has one. */
-export function newItemDraft(exercise: Exercise, id: string): ItemDraft {
+export function newItemDraft(exercise: Exercise, id: string, defaultWorkSec: number): ItemDraft {
   const suggestion = parseSuggestion(exercise.cues);
+  const workSec = effectiveWorkSec(exercise, defaultWorkSec);
   return {
     id,
     exerciseId: exercise.id,
     sets: String(suggestion?.sets ?? DEFAULT_SETS),
     repMin: toText(suggestion?.repMin),
     repMax: toText(suggestion?.repMax),
-    workSec: toText(suggestion?.workSec),
+    workSec: workSec > 0 ? String(workSec) : '',
     distanceYd: toText(toYards(suggestion?.distance)),
     restSec: String(exercise.defaultRestSec),
     perSide: suggestion?.perSide ?? false,
@@ -87,7 +89,7 @@ export function parseItem(draft: ItemDraft, type: TrackingType): { item: Templat
   const restSec = parseNumber(draft.restSec, 0, MAX_REST_SEC);
   if (restSec === undefined || Number.isNaN(restSec)) return { error: `Rest must be 0 to ${MAX_REST_SEC} seconds.` };
   const workSec = parseNumber(draft.workSec, 1, 3600);
-  if (Number.isNaN(workSec)) return { error: 'Work timer must be 1 to 3600 seconds, or blank.' };
+  if (Number.isNaN(workSec)) return { error: 'Set timer must be 1 to 3600 seconds, or blank.' };
 
   let repMin: number | undefined;
   let repMax: number | undefined;
@@ -148,6 +150,11 @@ export function validateTemplate(
   return { ok: true, fields: { name: cleanName(name), items } };
 }
 
+/** e.g. "45 s timer · 30 s rest" */
+export function formatTiming(item: TemplateItem): string {
+  return `${item.workSec === undefined ? 'no timer' : `${item.workSec} s timer`} · ${item.restSec} s rest`;
+}
+
 /** e.g. "3 × 8-10 per side" */
 export function formatTarget(item: TemplateItem): string {
   const targets: string[] = [];
@@ -155,7 +162,8 @@ export function formatTarget(item: TemplateItem): string {
     targets.push(item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin}-${item.repMax}`);
   }
   if (item.distance !== undefined) targets.push(`${toYards(item.distance)} yd`);
-  if (item.workSec !== undefined) targets.push(`${item.workSec} s`);
+  // Beside reps or a distance the timer is only a pace, not the target.
+  if (item.workSec !== undefined && targets.length === 0) targets.push(`${item.workSec} s`);
   const target = targets.length > 0 ? `${item.sets} × ${targets.join(' / ')}` : `${item.sets} ${item.sets === 1 ? 'set' : 'sets'}`;
   return item.perSide ? `${target} per side` : target;
 }

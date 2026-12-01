@@ -19,6 +19,8 @@ export interface Exercise {
   referenceUrl?: string;
   alternativeIds: string[];
   defaultRestSec: number;
+  /** Countdown for one set. 0 means none; absent means the app's default. */
+  defaultWorkSec?: number;
   archived: boolean;
 }
 
@@ -162,5 +164,7 @@ export interface Settings {
   soundMode?: 'mix' | 'loud';
   vibrate: boolean;
   defaultRestSec: number;
+  /** Countdown for one set; 0 means none. */
+  defaultWorkSec: number;
   lastBackupAt?: number;
 }

@@ -112,6 +112,7 @@ Exercise {
   referenceUrl?: string;
   alternativeIds: string[];
   defaultRestSec: number;
+  defaultWorkSec?: number;   // countdown per set; 0 = none, absent = app default
   archived: boolean;
 }
 
@@ -169,7 +170,7 @@ SetLog {
   completedAt: number;
 }
 
-Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; soundMode?: 'mix' | 'loud'; vibrate: boolean; defaultRestSec: number; lastBackupAt?: number; }
+Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; soundMode?: 'mix' | 'loud'; vibrate: boolean; defaultRestSec: number; defaultWorkSec: number; lastBackupAt?: number; }
 ```
 
 The implemented types are in `src/core/types.ts`; keep this section in sync with them.

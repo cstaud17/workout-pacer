@@ -3,7 +3,7 @@ import { navigate } from '../../components/navigation';
 import { cardClass, ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { formatEstimate } from '../../core/estimate';
 import { formatRoute } from '../../core/route';
-import { formatTarget } from '../../core/template';
+import { formatTarget, formatTiming } from '../../core/template';
 import { copyTemplate, loadPlan, setTemplateArchived } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
@@ -47,7 +47,7 @@ export function TemplateView({ id }: { id: string }) {
                   {exercise?.archived && <span className="text-sm text-amber-300"> Archived</span>}
                 </span>
                 <span className="block text-sm text-slate-400">
-                  {formatTarget(item)} · {item.restSec} s rest{item.priority === 'optional' && ' · optional'}
+                  {formatTarget(item)} · {formatTiming(item)}{item.priority === 'optional' && ' · optional'}
                 </span>
               </a>
             </li>

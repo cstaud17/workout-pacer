@@ -4,7 +4,7 @@ import { beep, unlockSound } from '../../components/sound';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { useWakeLock } from '../../components/useWakeLock';
 import { formatSet, lastSessionLogs } from '../../core/prefill';
-import { canPause, findStep, pausedOr } from '../../core/runner';
+import { canPause, findStep, pausedOr, startIsOptional } from '../../core/runner';
 import { formatRoute } from '../../core/route';
 import { formatTarget } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
@@ -198,8 +198,8 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
                   {paused ? 'Resume' : 'Pause'}
                 </button>
               )}
-              {/* Start is optional when there is no timer to run. */}
-              {phase.kind === 'ready' && item?.workSec === undefined && step && !pending && (
+              {/* Start is optional unless time is the target. */}
+              {phase.kind === 'ready' && item && startIsOptional(state, item) && step && !pending && (
                 <button type="button" className={actionButton(false)} onClick={() => tap({ type: 'done', key: step.key })}>
                   Done
                 </button>
@@ -242,6 +242,9 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
               )}
               {phase.kind === 'ready' && phase.restEndedAt !== undefined && (
                 <p className="text-slate-400">Rest ended {formatClock((now - phase.restEndedAt) / 1000)} ago</p>
+              )}
+              {phase.kind === 'ready' && item?.workSec !== undefined && (
+                <p className="text-center text-7xl font-bold text-slate-500 tabular-nums">{formatClock(item.workSec)}</p>
               )}
               {phase.kind === 'work' && phase.endsAt !== undefined ? (
                 <>

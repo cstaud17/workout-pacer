@@ -39,7 +39,7 @@ export function prefill({ history, today, item, setIndex, tracking, units, weigh
     const reps = source?.reps ?? item.repMin;
     if (reps !== undefined) values.reps = reps;
   } else {
-    const durationSec = source?.durationSec ?? item.workSec;
+    const durationSec = source?.durationSec ?? (tracking === 'time' ? item.workSec : undefined);
     if (durationSec !== undefined) values.durationSec = durationSec;
   }
   if (tracking === 'distance_time') {

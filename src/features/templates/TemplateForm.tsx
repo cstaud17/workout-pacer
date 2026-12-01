@@ -6,7 +6,7 @@ import {
 import { formatEstimate } from '../../core/estimate';
 import type { Route } from '../../core/route';
 import {
-  formatTarget, move, newItemDraft, parseItem, parseItems, toItemDraft, usesDistance, usesReps, validateTemplate,
+  formatTarget, formatTiming, move, newItemDraft, parseItem, parseItems, toItemDraft, usesDistance, usesReps, validateTemplate,
   type ItemDraft, type TemplateErrors,
 } from '../../core/template';
 import type { Exercise, Template } from '../../core/types';
@@ -68,7 +68,7 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
         usedIds={items.map((item) => item.exerciseId)}
         onCancel={() => showPicker(false)}
         onAdd={(added) => {
-          setItems([...items, ...added.map((exercise) => newItemDraft(exercise, crypto.randomUUID()))]);
+          setItems([...items, ...added.map((exercise) => newItemDraft(exercise, crypto.randomUUID(), plan.settings.defaultWorkSec))]);
           showPicker(false);
         }}
       />
@@ -191,13 +191,13 @@ function ItemCard({ item, exercise, error, first, last, onChange, onMove, onRemo
       </p>
       <p className="text-sm text-slate-400">
         {'item' in result
-          ? `${formatTarget(result.item)} · ${result.item.restSec} s rest${item.priority === 'optional' ? ' · optional' : ''}`
+          ? `${formatTarget(result.item)} · ${formatTiming(result.item)}${item.priority === 'optional' ? ' · optional' : ''}`
           : <span className="text-red-400">{result.error}</span>}
       </p>
       {error && !('item' in result) && <p role="alert" className="sr-only">{name}: {error}</p>}
       <OrderButtons name={name} first={first} last={last} onMove={onMove} onRemove={onRemove} />
       <details>
-        <summary className={summaryClass}>Sets, reps and rest</summary>
+        <summary className={summaryClass}>Sets, reps, timer and rest</summary>
         <div className="space-y-4 pt-2">
           <div className="grid grid-cols-2 gap-3">
             {numberField('Sets', 'sets')}
@@ -205,7 +205,7 @@ function ItemCard({ item, exercise, error, first, last, onChange, onMove, onRemo
             {usesReps(type) && numberField('Min reps', 'repMin')}
             {usesReps(type) && numberField('Max reps', 'repMax')}
             {usesDistance(type) && numberField('Distance (yards)', 'distanceYd')}
-            {numberField('Work timer (seconds)', 'workSec')}
+            {numberField('Set timer (seconds)', 'workSec')}
           </div>
           <label className="flex min-h-12 items-center gap-3">
             <input

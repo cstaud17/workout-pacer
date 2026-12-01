@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  duplicateTemplate, formatTarget, move, newItemDraft, parseItem, toItemDraft, validateTemplate, type ItemDraft,
+  duplicateTemplate, formatTarget, formatTiming, move, newItemDraft, parseItem, toItemDraft, validateTemplate, type ItemDraft,
 } from './template';
 import type { Exercise, Template, TemplateItem } from './types';
 
@@ -8,13 +8,13 @@ const exercise = (over: Partial<Exercise> = {}): Exercise => ({
   id: 'e', name: 'Moon hop', muscleGroups: [], trackingType: 'weight_reps', cues: '',
   alternativeIds: [], defaultRestSec: 75, archived: false, ...over,
 });
-const draft = (over: Partial<ItemDraft> = {}): ItemDraft => ({ ...newItemDraft(exercise(), 'i'), ...over });
+const draft = (over: Partial<ItemDraft> = {}): ItemDraft => ({ ...newItemDraft(exercise(), 'i', 0), ...over });
 
 test('a new item uses the suggestion and the exercise rest', () => {
-  expect(newItemDraft(exercise({ cues: 'Suggested: 4 × 40 yd' }), 'i')).toMatchObject({
-    sets: '4', distanceYd: '40', restSec: '75', repMin: '', perSide: false, priority: 'core',
+  expect(newItemDraft(exercise({ cues: 'Suggested: 4 × 40 yd' }), 'i', 45)).toMatchObject({
+    sets: '4', distanceYd: '40', restSec: '75', workSec: '45', repMin: '', perSide: false, priority: 'core',
   });
-  expect(newItemDraft(exercise({ cues: 'Suggested: 3 × 8-10 per side' }), 'i')).toMatchObject({
+  expect(newItemDraft(exercise({ cues: 'Suggested: 3 × 8-10 per side' }), 'i', 45)).toMatchObject({
     repMin: '8', repMax: '10', perSide: true,
   });
   expect(draft()).toMatchObject({ sets: '3', repMin: '', workSec: '' });
@@ -73,6 +73,9 @@ test('formats targets', () => {
   expect(formatTarget({ ...base, repMin: 8, repMax: 8 })).toBe('3 × 8');
   expect(formatTarget({ ...base, distance: 36.576 })).toBe('3 × 40 yd');
   expect(formatTarget({ ...base, workSec: 20 })).toBe('3 × 20 s');
+  expect(formatTarget({ ...base, repMin: 8, repMax: 8, workSec: 45 })).toBe('3 × 8');
+  expect(formatTiming({ ...base, workSec: 45 })).toBe('45 s timer · 60 s rest');
+  expect(formatTiming(base)).toBe('no timer · 60 s rest');
   expect(formatTarget(base)).toBe('3 sets');
 });
 
