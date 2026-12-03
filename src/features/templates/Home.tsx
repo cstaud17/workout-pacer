@@ -19,6 +19,8 @@ export function Home() {
   const [actionError, setActionError] = useState('');
   const next = data && findNext(data.splits, data.templates);
   const exerciseNames = new Map(data?.exercises.map((exercise) => [exercise.id, exercise.name]));
+  const tracking = new Map(data?.exercises.map((exercise) => [exercise.id, exercise.trackingType]));
+  const trackingOf = (id: string) => tracking.get(id) ?? 'weight_reps';
   const templates = new Map(data?.templates.map((template) => [template.id, template]));
 
   const changeNext = (index: number) => {
@@ -72,7 +74,7 @@ export function Home() {
               {next.template.items.map((item) => (
                 <li key={item.id} className="flex justify-between gap-4">
                   <span className="min-w-0 break-words">{exerciseNames.get(item.exerciseId) ?? 'Missing exercise'}</span>
-                  <span className="shrink-0 text-sm text-slate-400">{formatTarget(item)}</span>
+                  <span className="shrink-0 text-sm text-slate-400">{formatTarget(item, trackingOf(item.exerciseId))}</span>
                 </li>
               ))}
             </ol>

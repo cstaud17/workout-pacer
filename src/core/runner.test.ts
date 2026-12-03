@@ -229,3 +229,27 @@ test('a countdown on a lifting set is optional and never shortens the log', () =
   expect(working.phase).toMatchObject({ kind: 'work', endsAt: 45_000 });
   expect(go(working, done('c:0'), 70_000, [C]).pending[0]!.values.durationSec).toBe(70);
 });
+
+test('adjusting an exercise changes its remaining sets and its running timers', () => {
+  const C = item('c', { workSec: 45, restSec: 60 });
+  const items = [C, B];
+  let s = go(startRunner(items, tracking, true, 0), { type: 'start', key: 'c:0' }, 1000, items);
+  const result = reduce(s, { type: 'adjust', itemId: 'c', restSec: 30, workSec: 60 }, 2000, items)!;
+  expect(result.items).toEqual([{ ...C, restSec: 30, workSec: 60 }, B]);
+  expect(result.state.phase).toMatchObject({ kind: 'work', endsAt: 61_000 });
+  expect(result.state.steps.map((x) => x.restSec)).toEqual([30, 30, 60]);
+  s = go(result.state, done('c:0'), 3000, result.items!);
+  expect(s.phase).toMatchObject({ kind: 'rest', endsAt: 33_000 });
+  const shorter = reduce(s, { type: 'adjust', itemId: 'c', restSec: 10, workSec: 0 }, 4000, result.items!)!;
+  expect(shorter.state.phase).toMatchObject({ endsAt: 13_000 });
+  expect(shorter.state.steps.map((x) => x.restSec)).toEqual([30, 10, 60]);
+  expect(shorter.items![0]).not.toHaveProperty('workSec');
+});
+
+test('adjusting another exercise leaves the running timer alone', () => {
+  const items = [A, B];
+  const resting = go(start(items), done('a:0'), 0, items);
+  const result = reduce(resting, { type: 'adjust', itemId: 'b', restSec: 5, workSec: 30 }, 1, items)!;
+  expect(result.state.phase).toEqual(resting.phase);
+  expect(reduce(resting, { type: 'adjust', itemId: 'zz', restSec: 5, workSec: 0 }, 1, items)).toBeUndefined();
+});

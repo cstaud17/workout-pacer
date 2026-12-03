@@ -56,7 +56,7 @@ export function TemplateView({ id }: { id: string }) {
                   {exercise?.archived && <span className="text-sm text-amber-300"> Archived</span>}
                 </span>
                 <span className="block text-sm text-slate-400">
-                  {formatTarget(item)} · {formatTiming(item)}{item.priority === 'optional' && ' · optional'}
+                  {formatTarget(item, exercise?.trackingType ?? 'weight_reps')} · {formatTiming(item)}{item.priority === 'optional' && ' · optional'}
                 </span>
               </a>
             </li>

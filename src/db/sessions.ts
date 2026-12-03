@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { changeExerciseItems, changeItem } from '../core/defaults';
 import { prefill } from '../core/prefill';
 import { cleanValues, findStep, makeLog, reduce, startRunner, trackingFor, type RunnerEvent } from '../core/runner';
 import { newItemDraft, parseItem } from '../core/template';
@@ -133,7 +134,47 @@ export function act(sessionId: string, action: RunnerAction): Promise<void> {
       if (!log) throw new Error('This set could not be matched to the workout.');
       await db.setLogs.put(log);
     }
-    await db.sessions.put({ ...session, runnerState: result.state });
+    await db.sessions.put({
+      ...session,
+      runnerState: result.state,
+      ...(result.items && { plannedItems: result.items }),
+    });
+  });
+}
+
+export interface TimingChange {
+  itemId: string;
+  restSec: number;
+  /** 0 for no timer. */
+  workSec: number;
+  /** Also change the saved workout this session came from. */
+  inWorkout: boolean;
+  /** Also make it the exercise's own default, and use it in every workout. */
+  everywhere: boolean;
+}
+
+/** Changes one exercise's timing in the open workout, and optionally beyond it. */
+export function adjustTiming(sessionId: string, change: TimingChange): Promise<void> {
+  const { itemId, restSec, workSec } = change;
+  return db.transaction('rw', [db.sessions, db.setLogs, db.settings, db.templates, db.exercises], async () => {
+    const session = await db.sessions.get(sessionId);
+    const item = session?.plannedItems.find((candidate) => candidate.id === itemId);
+    if (!session || !item) throw new Error('This exercise is no longer in the workout.');
+    await act(sessionId, { type: 'adjust', itemId, restSec, workSec });
+    const timing = { restSec, workSec };
+    if (change.everywhere) {
+      const exercise = await db.exercises.get(item.exerciseId);
+      if (exercise) await db.exercises.put({ ...exercise, defaultRestSec: restSec, defaultWorkSec: workSec });
+      await db.templates.bulkPut(changeExerciseItems(await db.templates.toArray(), item.exerciseId, timing));
+    } else if (change.inWorkout && session.templateId) {
+      const template = await db.templates.get(session.templateId);
+      if (template) {
+        await db.templates.put({
+          ...template,
+          items: template.items.map((other) => (other.id === itemId ? changeItem(other, timing) : other)),
+        });
+      }
+    }
   });
 }
 

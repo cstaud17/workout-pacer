@@ -6,11 +6,13 @@ import { useWakeLock } from '../../components/useWakeLock';
 import { formatSet, lastSessionLogs } from '../../core/prefill';
 import { canPause, findStep, pausedOr, startIsOptional } from '../../core/runner';
 import { formatRoute } from '../../core/route';
-import { formatTarget } from '../../core/template';
+import { formatTarget, formatTiming } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
 import type { LogValues, PendingLog, RunnerState } from '../../core/types';
 import { act, discardSession, loadRunner, type RunnerAction, type RunnerData } from '../../db/sessions';
 import { useLiveQuery } from '../../db/useLiveQuery';
+import { loadPlan } from '../../db/templates';
+import { AdjustDrawer } from './AdjustDrawer';
 import { FinishScreen } from './FinishScreen';
 import { NotesDrawer } from './NotesDrawer';
 import { ValueFields } from './ValueFields';
@@ -76,7 +78,8 @@ interface ActiveRunnerProps {
 
 function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const { session, settings } = data;
-  const [drawer, setDrawer] = useState<'notes' | 'workout'>();
+  const [drawer, setDrawer] = useState<'notes' | 'workout' | 'adjust'>();
+  const { data: plan } = useLiveQuery(loadPlan);
   const [error, setError] = useState('');
   const lastTap = useRef(0);
   const wake = useWakeLock(true);
@@ -110,6 +113,15 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
 
   const drawers = (
     <>
+      {drawer === 'adjust' && item && (
+        <AdjustDrawer
+          sessionId={session.id}
+          item={item}
+          name={exercise?.name ?? 'Exercise'}
+          workoutName={plan?.templates.find((template) => template.id === session.templateId)?.name}
+          onClose={() => setDrawer(undefined)}
+        />
+      )}
       {drawer === 'notes' && (
         <NotesDrawer exercise={exercise} session={session} last={last} onClose={() => setDrawer(undefined)} />
       )}
@@ -153,7 +165,16 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const elapsed = formatClock((clock - phase.since) / 1000);
   const itemSets = state.steps.filter((other) => other.itemId === item?.id);
   const setLabel = step && item && (
-    <>Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item)}</>
+    <>Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')}</>
+  );
+  const adjust = item && (
+    <button
+      type="button"
+      onClick={() => setDrawer('adjust')}
+      className="mx-auto flex min-h-12 items-center gap-2 rounded-xl px-3 text-slate-300 underline decoration-slate-600 underline-offset-4"
+    >
+      {formatTiming(item)} ✎
+    </button>
   );
   const canSide2 = phase.kind === 'work' && phase.side === 1 && phase.endsAt !== undefined && item?.perSide;
 
@@ -232,11 +253,13 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
               <br />
               {setLabel}
             </p>
+            {adjust}
           </>
         ) : (
           !finished && (
             <>
               <p className="text-lg text-slate-300">{setLabel}</p>
+              {adjust}
               {last.length > 0 && (
                 <p className="text-slate-400">Last: {last.map((log) => formatSet(log)).join(', ')}</p>
               )}

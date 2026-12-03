@@ -156,14 +156,14 @@ export function formatTiming(item: TemplateItem): string {
 }
 
 /** e.g. "3 × 8-10 per side" */
-export function formatTarget(item: TemplateItem): string {
+/** Only for a timed exercise is the timer the target; otherwise it is just a countdown. */
+export function formatTarget(item: TemplateItem, tracking: TrackingType): string {
   const targets: string[] = [];
   if (item.repMin !== undefined && item.repMax !== undefined) {
     targets.push(item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin}-${item.repMax}`);
   }
   if (item.distance !== undefined) targets.push(`${toYards(item.distance)} yd`);
-  // Beside reps or a distance the timer is only a pace, not the target.
-  if (item.workSec !== undefined && targets.length === 0) targets.push(`${item.workSec} s`);
+  if (item.workSec !== undefined && tracking === 'time') targets.push(`${item.workSec} s`);
   const target = targets.length > 0 ? `${item.sets} × ${targets.join(' / ')}` : `${item.sets} ${item.sets === 1 ? 'set' : 'sets'}`;
   return item.perSide ? `${target} per side` : target;
 }

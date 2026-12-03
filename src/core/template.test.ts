@@ -69,14 +69,15 @@ test('validates name, item count and each item', () => {
 
 test('formats targets', () => {
   const base: TemplateItem = { id: 'i', exerciseId: 'e', sets: 3, restSec: 60, priority: 'core' };
-  expect(formatTarget({ ...base, repMin: 8, repMax: 10, perSide: true })).toBe('3 × 8-10 per side');
-  expect(formatTarget({ ...base, repMin: 8, repMax: 8 })).toBe('3 × 8');
-  expect(formatTarget({ ...base, distance: 36.576 })).toBe('3 × 40 yd');
-  expect(formatTarget({ ...base, workSec: 20 })).toBe('3 × 20 s');
-  expect(formatTarget({ ...base, repMin: 8, repMax: 8, workSec: 45 })).toBe('3 × 8');
+  expect(formatTarget({ ...base, repMin: 8, repMax: 10, perSide: true }, 'weight_reps')).toBe('3 × 8-10 per side');
+  expect(formatTarget({ ...base, repMin: 8, repMax: 8 }, 'weight_reps')).toBe('3 × 8');
+  expect(formatTarget({ ...base, distance: 36.576 }, 'weight_reps')).toBe('3 × 40 yd');
+  expect(formatTarget({ ...base, workSec: 20 }, 'time')).toBe('3 × 20 s');
+  expect(formatTarget({ ...base, repMin: 8, repMax: 8, workSec: 45 }, 'weight_reps')).toBe('3 × 8');
+  expect(formatTarget({ ...base, workSec: 45 }, 'reps')).toBe('3 sets');
   expect(formatTiming({ ...base, workSec: 45 })).toBe('45 s timer · 60 s rest');
   expect(formatTiming(base)).toBe('no timer · 60 s rest');
-  expect(formatTarget(base)).toBe('3 sets');
+  expect(formatTarget(base, 'weight_reps')).toBe('3 sets');
 });
 
 test('moves within bounds', () => {

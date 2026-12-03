@@ -1,5 +1,6 @@
 // The workout state machine. Every function is pure: state + event + time in,
 // new state out. The database layer saves the result before the screen changes.
+import { changeItem } from './defaults';
 import type {
   Exercise, LogValues, RunnerPhase, RunnerState, RunnerStep, Session, SetLog, TemplateItem, TrackingType, Units,
 } from './types';
@@ -24,12 +25,16 @@ export type RunnerEvent =
   | { type: 'addSet'; itemId: string }
   | { type: 'pause' }
   | { type: 'resume' }
-  | { type: 'timers'; on: boolean };
+  | { type: 'timers'; on: boolean }
+  /** New timing for one exercise from now on, including a timer that is running for it. 0 removes the set timer. */
+  | { type: 'adjust'; itemId: string; restSec: number; workSec: number };
 
 export interface RunnerResult {
   state: RunnerState;
   /** A pending set to store as a log. */
   save?: { key: string; doneAt: number; values: LogValues };
+  /** The session's plan, when it changed. */
+  items?: TemplateItem[];
 }
 
 export const stepKey = (itemId: string, setIndex: number) => `${itemId}:${setIndex}`;
@@ -264,6 +269,31 @@ export function reduce(
             ...(running.endsAt !== undefined && { endsAt: running.endsAt + shift }),
           },
         },
+      };
+    }
+
+    case 'adjust': {
+      const target = items.find((candidate) => candidate.id === event.itemId);
+      if (!target) return undefined;
+      const changed = changeItem(target, { restSec: event.restSec, workSec: event.workSec });
+      // Inside a superset only the last of each round rests.
+      const steps = state.steps.map((s) =>
+        s.itemId !== target.id || state.done.includes(s.key) || (s.restSec === 0 && target.supersetGroup)
+          ? s
+          : { ...s, restSec: event.restSec },
+      );
+      let next = phase;
+      if (phase.kind === 'work' && step?.itemId === target.id && phase.endsAt !== undefined) {
+        const { endsAt: _, ...rest } = phase;
+        next = changed.workSec === undefined ? rest : { ...rest, endsAt: phase.since + changed.workSec * 1000 };
+      }
+      const lastDone = findStep(state, state.done.at(-1));
+      if (phase.kind === 'rest' && phase.endsAt !== undefined && lastDone?.itemId === target.id) {
+        next = { ...phase, endsAt: phase.since + event.restSec * 1000 };
+      }
+      return {
+        state: { ...state, steps, phase: next },
+        items: items.map((candidate) => (candidate === target ? changed : candidate)),
       };
     }
 

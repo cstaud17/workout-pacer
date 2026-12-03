@@ -191,7 +191,7 @@ function ItemCard({ item, exercise, error, first, last, onChange, onMove, onRemo
       </p>
       <p className="text-sm text-slate-400">
         {'item' in result
-          ? `${formatTarget(result.item)} · ${formatTiming(result.item)}${item.priority === 'optional' ? ' · optional' : ''}`
+          ? `${formatTarget(result.item, type)} · ${formatTiming(result.item)}${item.priority === 'optional' ? ' · optional' : ''}`
           : <span className="text-red-400">{result.error}</span>}
       </p>
       {error && !('item' in result) && <p role="alert" className="sr-only">{name}: {error}</p>}

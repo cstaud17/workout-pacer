@@ -46,7 +46,7 @@ export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }:
             <li key={item.id} className="space-y-2 rounded-2xl bg-slate-950 p-3">
               <p className="break-words font-semibold">{names.get(item.exerciseId) ?? 'Missing exercise'}</p>
               <p className="text-sm text-slate-400">
-                {formatTarget(item)} · {doneCount} of {steps.length} done{skipped && ' · skipped'}
+                {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')} · {doneCount} of {steps.length} done{skipped && ' · skipped'}
               </p>
               {logs.map((log) => (
                 <button key={log.id} type="button" className={small} onClick={() => setEditing(log)}>
