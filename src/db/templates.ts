@@ -1,4 +1,5 @@
 import { duplicateMessage, findByName } from '../core/exercise';
+import { withoutTemplate } from '../core/split';
 import { duplicateTemplate, type TemplateFields } from '../core/template';
 import type { Exercise, Settings, Split, Template } from '../core/types';
 import { db } from './db';
@@ -49,4 +50,15 @@ export function copyTemplate(id: string): Promise<string> {
 
 export async function setTemplateArchived(id: string, archived: boolean): Promise<void> {
   await db.templates.update(id, { archived });
+}
+
+/** Gone for good, and out of every split. Past sessions keep their own copy of what was planned. */
+export function deleteTemplate(id: string): Promise<void> {
+  return db.transaction('rw', db.templates, db.splits, async () => {
+    const splits = await db.splits.toArray();
+    await db.splits.bulkPut(
+      splits.filter((split) => split.templateIds.includes(id)).map((split) => withoutTemplate(split, id)),
+    );
+    await db.templates.delete(id);
+  });
 }

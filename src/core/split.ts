@@ -78,3 +78,12 @@ export function findNext(splits: Split[], templates: Template[]): NextWorkout | 
   }
   return undefined;
 }
+
+/** Takes a deleted workout out of a split, keeping the same next workout where it can. */
+export function withoutTemplate(split: Split, templateId: string): Split {
+  let draft = toSplitDraft(split);
+  for (const slot of draft.slots.filter((s) => s.templateId === templateId)) draft = removeSlot(draft, slot.key);
+  const templateIds = draft.slots.map((slot) => slot.templateId);
+  const nextIndex = Math.max(0, draft.slots.findIndex((slot) => slot.key === draft.nextKey));
+  return { ...split, templateIds, nextIndex };
+}

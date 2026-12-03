@@ -41,3 +41,8 @@ export async function setSplitArchived(id: string, archived: boolean): Promise<v
 export async function setNextIndex(id: string, nextIndex: number): Promise<void> {
   await db.splits.update(id, { nextIndex });
 }
+
+/** Its workouts stay; only the rotation goes. */
+export async function deleteSplit(id: string): Promise<void> {
+  await db.splits.delete(id);
+}

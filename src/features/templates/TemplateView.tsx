@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { navigate } from '../../components/navigation';
+import { leaveForm, navigate } from '../../components/navigation';
 import { cardClass, ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { formatEstimate } from '../../core/estimate';
 import { formatRoute } from '../../core/route';
 import { formatTarget, formatTiming } from '../../core/template';
-import { copyTemplate, loadPlan, setTemplateArchived } from '../../db/templates';
+import { copyTemplate, deleteTemplate, loadPlan, setTemplateArchived } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
 export function TemplateView({ id }: { id: string }) {
@@ -25,6 +25,15 @@ export function TemplateView({ id }: { id: string }) {
   const run = (action: Promise<void>) => {
     setActionError('');
     action.catch((e: unknown) => setActionError(e instanceof Error ? e.message : String(e)));
+  };
+
+  const remove = () => {
+    const inSplits = data.splits.filter((split) => split.templateIds.includes(id)).map((split) => split.name);
+    const where = inSplits.length > 0 ? ` It will also be taken out of ${inSplits.join(', ')}.` : '';
+    if (!window.confirm(`Delete “${template.name}” for good?${where} Past workouts keep their records. This can’t be undone.`)) {
+      return;
+    }
+    run(deleteTemplate(id).then(() => leaveForm({ name: 'workouts' })));
   };
 
   return (
@@ -70,6 +79,7 @@ export function TemplateView({ id }: { id: string }) {
           {template.archived ? 'Restore' : 'Archive'}
         </button>
       </div>
+      <button type="button" className={`${secondaryButton} !text-red-300`} onClick={remove}>Delete</button>
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addSlot, findNext, removeSlot, toSplitDraft, validateSplit } from './split';
+import { withoutTemplate, addSlot, findNext, removeSlot, toSplitDraft, validateSplit } from './split';
 import { move } from './template';
 import type { Split, Template } from './types';
 
@@ -55,4 +55,13 @@ test('needs a unique name and a workout', () => {
   expect(validateSplit({ name: 'moon SPLIT', slots: [] }, [split()])).toEqual({
     ok: false, errors: { name: '"Moon split" already exists.', slots: 'Add at least one workout.' },
   });
+});
+
+test('deleting a workout takes every copy of it out and keeps the next one', () => {
+  const s = split({ templateIds: ['a', 'b', 'a', 'c'], nextIndex: 3 });
+  expect(withoutTemplate(s, 'a')).toMatchObject({ templateIds: ['b', 'c'], nextIndex: 1 });
+  expect(withoutTemplate({ ...s, nextIndex: 2 }, 'a')).toMatchObject({ templateIds: ['b', 'c'], nextIndex: 1 });
+  expect(withoutTemplate({ ...s, nextIndex: 2 }, 'c')).toMatchObject({ templateIds: ['a', 'b', 'a'], nextIndex: 2 });
+  expect(withoutTemplate(split({ templateIds: ['a'], nextIndex: 0 }), 'a')).toMatchObject({ templateIds: [], nextIndex: 0 });
+  expect(withoutTemplate(s, 'zz')).toEqual(s);
 });

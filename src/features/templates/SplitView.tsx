@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { leaveForm } from '../../components/navigation';
 import { cardClass, ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { formatEstimate } from '../../core/estimate';
 import { formatRoute } from '../../core/route';
-import { activateSplit, setSplitArchived } from '../../db/splits';
+import { activateSplit, deleteSplit, setSplitArchived } from '../../db/splits';
 import { loadPlan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
@@ -58,6 +59,16 @@ export function SplitView({ id }: { id: string }) {
       )}
       <button type="button" className={secondaryButton} onClick={() => run(setSplitArchived(id, !split.archived))}>
         {split.archived ? 'Restore' : 'Archive'}
+      </button>
+      <button
+        type="button"
+        className={`${secondaryButton} !text-red-300`}
+        onClick={() => {
+          if (!window.confirm(`Delete the split “${split.name}” for good? Its workouts stay. This can’t be undone.`)) return;
+          run(deleteSplit(id).then(() => leaveForm({ name: 'workouts' })));
+        }}
+      >
+        Delete
       </button>
     </Screen>
   );
