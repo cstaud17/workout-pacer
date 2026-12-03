@@ -39,7 +39,8 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
   const [errors, setErrors] = useState<TemplateErrors>({ byItem: {} });
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [picking, setPicking] = useState(false);
+  /** Where picked exercises go, or undefined while not picking. */
+  const [picking, setPicking] = useState<'start' | 'end'>();
   useUnsavedGuard(JSON.stringify({ name, items }) !== JSON.stringify(initial));
 
   // Old messages would be wrong once something changes.
@@ -56,7 +57,7 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
     clearErrors();
   };
 
-  const showPicker = (open: boolean) => {
+  const showPicker = (open: 'start' | 'end' | undefined) => {
     setPicking(open);
     window.scrollTo(0, 0);
   };
@@ -66,10 +67,11 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
       <ExercisePicker
         exercises={plan.exercises}
         usedIds={items.map((item) => item.exerciseId)}
-        onCancel={() => showPicker(false)}
+        onCancel={() => showPicker(undefined)}
         onAdd={(added) => {
-          setItems([...items, ...added.map((exercise) => newItemDraft(exercise, crypto.randomUUID(), plan.settings.defaultWorkSec))]);
-          showPicker(false);
+          const fresh = added.map((exercise) => newItemDraft(exercise, crypto.randomUUID(), plan.settings.defaultWorkSec));
+          setItems(picking === 'start' ? [...fresh, ...items] : [...items, ...fresh]);
+          showPicker(undefined);
         }}
       />
     );
@@ -134,6 +136,9 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
+      {items.length > 0 && (
+        <button type="button" className={secondaryButton} onClick={() => showPicker('start')}>Add at start</button>
+      )}
       <ol className="space-y-3">
         {items.map((item, i) => (
           <li key={item.id}>
@@ -152,7 +157,7 @@ function LoadedForm({ template, plan }: { template?: Template; plan: Plan }) {
           </li>
         ))}
       </ol>
-      <button type="button" className={secondaryButton} onClick={() => showPicker(true)}>Add exercises</button>
+      <button type="button" className={secondaryButton} onClick={() => showPicker('end')}>Add exercises</button>
     </Screen>
   );
 }
