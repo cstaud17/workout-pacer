@@ -3,20 +3,20 @@ import { leaveForm, navigate } from '../../components/navigation';
 import { beep, unlockSound } from '../../components/sound';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { useWakeLock } from '../../components/useWakeLock';
-import { formatSet, lastSessionLogs } from '../../core/prefill';
-import { canPause, findStep, pausedOr, startIsOptional } from '../../core/runner';
+import { formatSet, lastReminder, lastSessionLogs, NEXT_TIME_LABELS } from '../../core/prefill';
+import { canPause, findStep, pausedOr, startIsOptional, startsAutomatically } from '../../core/runner';
 import { formatRoute } from '../../core/route';
 import { formatTarget, formatTiming } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
-import type { LogValues, PendingLog, RunnerState } from '../../core/types';
-import { act, discardSession, loadRunner, type RunnerAction, type RunnerData } from '../../db/sessions';
+import type { LogValues, PendingLog, RunnerState, SetLog } from '../../core/types';
+import { act, discardSession, loadRunner, rememberAutoStart, type RunnerAction, type RunnerData } from '../../db/sessions';
 import { useLiveQuery } from '../../db/useLiveQuery';
 import { loadPlan } from '../../db/templates';
 import { AdjustDrawer } from './AdjustDrawer';
 import { FinishScreen } from './FinishScreen';
 import { NotesDrawer } from './NotesDrawer';
 import { ValueFields } from './ValueFields';
-import { WorkoutDrawer } from './WorkoutDrawer';
+import { EditSet, WorkoutDrawer } from './WorkoutDrawer';
 
 const homeBack = { route: { name: 'home' }, label: 'Home' } as const;
 const restButton = 'min-h-14 min-w-16 rounded-2xl bg-slate-800 text-lg font-semibold active:bg-slate-700';
@@ -38,20 +38,22 @@ export function Runner({ ending }: { ending: boolean }) {
 }
 
 /** Redraws, sounds alerts and moves on after rest. All times come from saved timestamps. */
-function useClock(data: RunnerData, state: RunnerState, onTick: () => void): number {
+function useClock(data: RunnerData, state: RunnerState, onTick: () => void, onFlash: () => void): number {
   const [now, setNow] = useState(() => Date.now());
-  const latest = useRef({ data, state, onTick });
-  latest.current = { data, state, onTick };
+  const latest = useRef({ data, state, onTick, onFlash });
+  latest.current = { data, state, onTick, onFlash };
 
   useEffect(() => {
     let before = Date.now();
     const look = () => {
       const current = Date.now();
-      const { data: { settings }, state: { phase }, onTick: tick } = latest.current;
+      const { data: { settings }, state: { phase }, onTick: tick, onFlash } = latest.current;
       const running = (phase.kind === 'rest' || phase.kind === 'work') && phase.pausedAt === undefined;
       if (running && phase.endsAt !== undefined) {
         const alert = dueAlert(phase.since, phase.endsAt, before, current);
         if (alert && settings.sound) beep(settings.soundMode ?? 'mix', alert === 'warning').catch(() => undefined);
+        // Seen even when the phone stays silent.
+        if (alert === 'end') onFlash();
         if (alert && settings.vibrate) navigator.vibrate?.(alert === 'end' ? [200, 100, 200] : 100);
         if (phase.kind === 'rest' && current >= phase.endsAt) tick();
       }
@@ -79,6 +81,7 @@ interface ActiveRunnerProps {
 function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const { session, settings } = data;
   const [drawer, setDrawer] = useState<'notes' | 'workout' | 'adjust'>();
+  const [editing, setEditing] = useState<SetLog>();
   const { data: plan } = useLiveQuery(loadPlan);
   const [error, setError] = useState('');
   const lastTap = useRef(0);
@@ -98,7 +101,9 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
     if (settings.sound) unlockSound(settings.soundMode ?? 'mix').catch(() => undefined);
     send(action);
   };
-  const now = useClock(data, state, () => send({ type: 'tick' }));
+  const [flashAt, setFlashAt] = useState(0);
+  const now = useClock(data, state, () => send({ type: 'tick' }), () => setFlashAt(Date.now()));
+  const flashing = now - flashAt < 1500;
 
   const discard = () => {
     if (!window.confirm('Discard this workout? It won’t count and Next up stays the same.')) return;
@@ -110,13 +115,30 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const exercise = data.exercises.find((candidate) => candidate.id === item?.exerciseId);
   const last = item ? lastSessionLogs(data.history[item.exerciseId] ?? [], item.id) : [];
   const pending = state.pending[0];
+  const reminder = lastReminder(last);
+  // During rest, the sets of the exercise just done.
+  const lastDone = findStep(state, state.done.at(-1));
+  const todayItemId = state.phase.kind === 'rest' ? lastDone?.itemId : item?.id;
+  const today = todayItemId
+    ? data.logs.filter((log) => log.itemId === todayItemId).sort((a, b) => a.setIndex - b.setIndex)
+    : [];
 
   const drawers = (
     <>
+      {editing && (
+        <EditSet
+          log={editing}
+          name={data.exercises.find((candidate) => candidate.id === editing.exerciseId)?.name ?? 'Exercise'}
+          data={data}
+          state={state}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       {drawer === 'adjust' && item && (
         <AdjustDrawer
           sessionId={session.id}
           item={item}
+          setCount={state.steps.filter((other) => other.itemId === item.id).length}
           name={exercise?.name ?? 'Exercise'}
           workoutName={plan?.templates.find((template) => template.id === session.templateId)?.name}
           onClose={() => setDrawer(undefined)}
@@ -167,6 +189,12 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const setLabel = step && item && (
     <>Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')}</>
   );
+  const startable = item !== undefined && state.timersEnabled && item.workSec !== undefined;
+  const auto = item !== undefined && startsAutomatically(state, item);
+  const setAutoStart = (itemId: string, on: boolean) => {
+    setError('');
+    rememberAutoStart(session.id, itemId, on).catch((e: unknown) => setError(`Not saved: ${String(e)}`));
+  };
   const adjust = item && (
     <button
       type="button"
@@ -248,6 +276,21 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
                 <button type="button" aria-label="15 seconds more" className={restButton} onClick={() => send({ type: 'adjustRest', bySec: 15 })}>+15</button>
               </div>
             )}
+            {item && startable && (
+              <div role="group" aria-label="Next set timer" className="grid grid-cols-2 gap-2">
+                {([false, true] as const).map((on) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    aria-pressed={auto === on}
+                    onClick={() => setAutoStart(item.id, on)}
+                    className={`min-h-12 rounded-xl px-2 text-sm ${auto === on ? 'bg-emerald-500 font-semibold text-slate-950' : 'bg-slate-800'}`}
+                  >
+                    {on ? 'Start when rest ends' : 'Start myself'}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="text-center text-slate-300">
               Next: <span className="font-semibold text-slate-50">{exercise?.name ?? 'Missing exercise'}</span>
               <br />
@@ -261,7 +304,10 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
               <p className="text-lg text-slate-300">{setLabel}</p>
               {adjust}
               {last.length > 0 && (
-                <p className="text-slate-400">Last: {last.map((log) => formatSet(log)).join(', ')}</p>
+                <p className="text-slate-400">
+                  Last: {last.map((log) => formatSet(log)).join(', ')}
+                  {reminder && <span className="font-semibold text-amber-300"> · {NEXT_TIME_LABELS[reminder]}</span>}
+                </p>
               )}
               {phase.kind === 'ready' && phase.restEndedAt !== undefined && (
                 <p className="text-slate-400">Rest ended {formatClock((now - phase.restEndedAt) / 1000)} ago</p>
@@ -292,6 +338,20 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
             onDrop={() => tap({ type: 'dropLog', key: pending.key })}
           />
         )}
+        {today.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {today.map((log) => (
+              <button
+                key={log.id}
+                type="button"
+                onClick={() => setEditing(log)}
+                className="min-h-12 rounded-xl bg-slate-900 px-3 text-sm text-slate-300"
+              >
+                Set {log.setIndex + 1}: {formatSet(log)} ✎
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <button type="button" className={secondaryButton} onClick={() => setDrawer('notes')}>Notes</button>
           <button type="button" className={secondaryButton} onClick={() => setDrawer('workout')}>Workout</button>
@@ -301,6 +361,7 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
         )}
       </Screen>
       {drawers}
+      {flashing && <div aria-hidden="true" className="time-flash pointer-events-none fixed inset-0 z-20" />}
     </>
   );
 }
@@ -349,6 +410,7 @@ function PendingCard({ pending, data, state, onDraft, onUndo, onDrop }: PendingC
         tracking={state.tracking[item.exerciseId] ?? 'weight_reps'}
         settings={data.settings}
         values={values}
+        askNextTime={state.steps.filter((other) => other.itemId === item.id).at(-1)?.key === pending.key}
         onChange={(next) => {
           setValues(next);
           onDraft(next);

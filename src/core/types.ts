@@ -51,6 +51,8 @@ export interface TemplateItem {
   priority: Priority;
   /** Items sharing a group alternate. */
   supersetGroup?: string;
+  /** The set timer starts by itself when rest ends; absent means the workout's default. */
+  autoStart?: boolean;
 }
 
 export interface Template {
@@ -68,7 +70,11 @@ export interface LogValues {
   /** Always meters. */
   distance?: number;
   note?: string;
+  /** A reminder for next time, usually on an exercise's last set. */
+  nextTime?: NextTime;
 }
+
+export type NextTime = 'up' | 'same' | 'down';
 
 export interface RunnerStep {
   /** `itemId:setIndex` */
@@ -100,6 +106,8 @@ export interface PendingLog {
 export interface RunnerState {
   version: 1;
   timersEnabled: boolean;
+  /** Default for items without their own autoStart. */
+  autoStart?: boolean;
   /** By exercise id, so editing the library mid-workout changes nothing. */
   tracking: Record<string, TrackingType>;
   steps: RunnerStep[];
@@ -150,6 +158,7 @@ export interface SetLog {
   distance?: number;
   rir?: number;
   note?: string;
+  nextTime?: NextTime;
   completedAt: number;
 }
 
@@ -159,6 +168,8 @@ export interface Settings {
   units: Units;
   weightStep: number;
   timersEnabled: boolean;
+  /** Set timers start by themselves when rest ends. */
+  autoStart?: boolean;
   sound: boolean;
   /** 'mix' plays over music but the silent switch mutes it; 'loud' is the reverse. */
   soundMode?: 'mix' | 'loud';

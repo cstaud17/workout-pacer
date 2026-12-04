@@ -83,7 +83,7 @@ export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }:
   );
 }
 
-interface EditSetProps {
+export interface EditSetProps {
   log: SetLog;
   name: string;
   data: RunnerData;
@@ -91,7 +91,7 @@ interface EditSetProps {
   onClose: () => void;
 }
 
-function EditSet({ log, name, data, state, onClose }: EditSetProps) {
+export function EditSet({ log, name, data, state, onClose }: EditSetProps) {
   const [values, setValues] = useState<LogValues>(log);
   const [error, setError] = useState('');
   return (
@@ -102,6 +102,7 @@ function EditSet({ log, name, data, state, onClose }: EditSetProps) {
         settings={data.settings}
         values={values}
         onChange={setValues}
+        askNextTime
       />
       <button
         type="button"

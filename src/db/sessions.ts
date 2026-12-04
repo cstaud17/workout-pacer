@@ -19,6 +19,8 @@ export async function getActiveSession(): Promise<Session | null> {
 }
 
 /** Recent logs of an exercise from completed sessions only. */
+export const exerciseHistory = (exerciseId: string) => readHistory(exerciseId);
+
 async function readHistory(exerciseId: string): Promise<SetLog[]> {
   const logs = await db.setLogs
     .where('[exerciseId+completedAt]')
@@ -95,7 +97,9 @@ export function startSession(request: StartRequest): Promise<void> {
       startedAt: now,
       plannedItems,
       status: 'active',
-      runnerState: startRunner(plannedItems, trackingFor(plannedItems, exercises), settings.timersEnabled, now),
+      runnerState: startRunner(
+        plannedItems, trackingFor(plannedItems, exercises), settings.timersEnabled, now, settings.autoStart ?? false,
+      ),
     });
   });
 }
@@ -142,11 +146,27 @@ export function act(sessionId: string, action: RunnerAction): Promise<void> {
   });
 }
 
+/** For this workout, and for the saved workout it came from. */
+export function rememberAutoStart(sessionId: string, itemId: string, on: boolean): Promise<void> {
+  return db.transaction('rw', [db.sessions, db.setLogs, db.settings, db.templates], async () => {
+    const session = await db.sessions.get(sessionId);
+    await act(sessionId, { type: 'autoStart', itemId, on });
+    const template = session?.templateId ? await db.templates.get(session.templateId) : undefined;
+    if (template) {
+      await db.templates.put({
+        ...template,
+        items: template.items.map((item) => (item.id === itemId ? { ...item, autoStart: on } : item)),
+      });
+    }
+  });
+}
+
 export interface TimingChange {
   itemId: string;
   restSec: number;
   /** 0 for no timer. */
   workSec: number;
+  sets: number;
   /** Also change the saved workout this session came from. */
   inWorkout: boolean;
   /** Also make it the exercise's own default, and use it in every workout. */
@@ -155,23 +175,27 @@ export interface TimingChange {
 
 /** Changes one exercise's timing in the open workout, and optionally beyond it. */
 export function adjustTiming(sessionId: string, change: TimingChange): Promise<void> {
-  const { itemId, restSec, workSec } = change;
+  const { itemId, restSec, workSec, sets } = change;
   return db.transaction('rw', [db.sessions, db.setLogs, db.settings, db.templates, db.exercises], async () => {
     const session = await db.sessions.get(sessionId);
     const item = session?.plannedItems.find((candidate) => candidate.id === itemId);
     if (!session || !item) throw new Error('This exercise is no longer in the workout.');
-    await act(sessionId, { type: 'adjust', itemId, restSec, workSec });
+    await act(sessionId, { type: 'adjust', itemId, restSec, workSec, sets });
+    const after = (await db.sessions.get(sessionId))?.plannedItems.find((candidate) => candidate.id === itemId);
     const timing = { restSec, workSec };
     if (change.everywhere) {
       const exercise = await db.exercises.get(item.exerciseId);
       if (exercise) await db.exercises.put({ ...exercise, defaultRestSec: restSec, defaultWorkSec: workSec });
       await db.templates.bulkPut(changeExerciseItems(await db.templates.toArray(), item.exerciseId, timing));
-    } else if (change.inWorkout && session.templateId) {
+    }
+    if ((change.inWorkout || change.everywhere) && session.templateId) {
       const template = await db.templates.get(session.templateId);
       if (template) {
         await db.templates.put({
           ...template,
-          items: template.items.map((other) => (other.id === itemId ? changeItem(other, timing) : other)),
+          items: template.items.map((other) =>
+            other.id === itemId ? changeItem(other, { ...timing, sets: after?.sets ?? sets }) : other,
+          ),
         });
       }
     }

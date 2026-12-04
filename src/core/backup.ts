@@ -43,12 +43,12 @@ const units = oneOf('lb', 'kg');
 const item = shape({
   id, exerciseId: id, sets: positive, repMin: optional(amount), repMax: optional(amount),
   workSec: optional(amount), distance: optional(amount), perSide: optional(flag), restSec: amount,
-  priority: oneOf('core', 'optional'), supersetGroup: optional(text),
+  priority: oneOf('core', 'optional'), supersetGroup: optional(text), autoStart: optional(flag),
 });
 
 const values = shape({
   weight: optional(amount), reps: optional(amount), durationSec: optional(amount), distance: optional(amount),
-  note: optional(text),
+  note: optional(text), nextTime: optional(oneOf('up', 'same', 'down')),
 });
 
 const trackingType = oneOf('weight_reps', 'reps', 'time', 'distance_time');
@@ -56,6 +56,7 @@ const trackingType = oneOf('weight_reps', 'reps', 'time', 'distance_time');
 const runnerState = shape({
   version: (value) => value === 1,
   timersEnabled: flag,
+  autoStart: optional(flag),
   tracking: (value) => isRow(value) && Object.values(value).every(trackingType),
   steps: listOf(shape({ key: id, itemId: id, setIndex: whole, restSec: amount })),
   current: optional(id),
@@ -88,10 +89,10 @@ const TABLES: Record<keyof BackupData, Check> = {
     id, sessionId: id, exerciseId: id, itemId: optional(id), setIndex: whole,
     type: oneOf('warmup', 'working', 'drop'), weight: optional(amount), weightUnit: optional(units),
     reps: optional(amount), durationSec: optional(amount), distance: optional(amount), rir: optional(amount),
-    note: optional(text), completedAt: amount,
+    note: optional(text), nextTime: optional(oneOf('up', 'same', 'down')), completedAt: amount,
   }),
   settings: shape({
-    id: oneOf('settings'), units, weightStep: positive, timersEnabled: flag, sound: flag, vibrate: flag,
+    id: oneOf('settings'), units, weightStep: positive, timersEnabled: flag, autoStart: optional(flag), sound: flag, vibrate: flag,
     defaultRestSec: amount, defaultWorkSec: optional(amount), soundMode: optional(oneOf('mix', 'loud')), lastBackupAt: optional(amount),
   }),
 };

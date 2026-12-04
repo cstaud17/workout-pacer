@@ -27,7 +27,9 @@ export type RunnerEvent =
   | { type: 'resume' }
   | { type: 'timers'; on: boolean }
   /** New timing for one exercise from now on, including a timer that is running for it. 0 removes the set timer. */
-  | { type: 'adjust'; itemId: string; restSec: number; workSec: number };
+  | { type: 'adjust'; itemId: string; restSec: number; workSec: number; sets?: number }
+  /** Whether this exercise's set timer starts by itself when rest ends. */
+  | { type: 'autoStart'; itemId: string; on: boolean };
 
 export interface RunnerResult {
   state: RunnerState;
@@ -85,6 +87,41 @@ function enterNext(state: RunnerState, since: number, restEndedAt?: number): Run
   return { ...state, current, phase: { kind: 'ready', since, ...(restEndedAt !== undefined && { restEndedAt }) } };
 }
 
+/** Whether a set timer starts by itself when rest ends. */
+export function startsAutomatically(state: RunnerState, item: TemplateItem): boolean {
+  return state.timersEnabled && item.workSec !== undefined && (item.autoStart ?? state.autoStart ?? false);
+}
+
+/** After rest: the next set, already counting down if it starts by itself. */
+function afterRest(state: RunnerState, items: TemplateItem[], since: number, restEndedAt?: number): RunnerState {
+  const next = enterNext(state, since, restEndedAt);
+  const item = items.find((candidate) => candidate.id === findStep(next, next.current)?.itemId);
+  if (next.phase.kind !== 'ready' || !item || !startsAutomatically(next, item)) return next;
+  return { ...next, phase: { kind: 'work', since, endsAt: since + item.workSec! * 1000, side: 1 } };
+}
+
+/** Changes how many sets an item has, never dropping one that is done or under way. */
+function resize(state: RunnerState, itemId: string, sets: number, restSec: number): { state: RunnerState; sets: number } {
+  const own = state.steps.filter((s) => s.itemId === itemId);
+  const busy = state.phase.kind === 'work' || state.phase.kind === 'ready' ? state.current : undefined;
+  const kept = own.filter((s) => state.done.includes(s.key) || s.key === busy).length;
+  const target = Math.min(30, Math.max(sets, kept, 1));
+  let steps = state.steps;
+  if (target > own.length) {
+    const at = own.length > 0 ? steps.lastIndexOf(own.at(-1)!) + 1 : steps.length;
+    const first = own.length > 0 ? Math.max(...own.map((s) => s.setIndex)) + 1 : 0;
+    const added = Array.from({ length: target - own.length }, (_, i) => ({
+      key: stepKey(itemId, first + i), itemId, setIndex: first + i, restSec,
+    }));
+    steps = [...steps.slice(0, at), ...added, ...steps.slice(at)];
+  } else if (target < own.length) {
+    const removable = own.filter((s) => !state.done.includes(s.key) && s.key !== busy);
+    const drop = new Set(removable.slice(removable.length - (own.length - target)).map((s) => s.key));
+    steps = steps.filter((s) => !drop.has(s.key));
+  }
+  return { state: { ...state, steps }, sets: target };
+}
+
 /** After the list of remaining sets changes. */
 function refresh(state: RunnerState, now: number): RunnerState {
   const { kind } = state.phase;
@@ -99,9 +136,10 @@ function refresh(state: RunnerState, now: number): RunnerState {
 
 export function startRunner(
   items: TemplateItem[], tracking: Record<string, TrackingType>, timersEnabled: boolean, now: number,
+  autoStart = false,
 ): RunnerState {
   const state: RunnerState = {
-    version: 1, timersEnabled, tracking, steps: buildSteps(items), phase: { kind: 'finish', since: now },
+    version: 1, timersEnabled, autoStart, tracking, steps: buildSteps(items), phase: { kind: 'finish', since: now },
     done: [], skipped: [], pending: [],
   };
   return enterNext(state, now);
@@ -186,7 +224,7 @@ export function reduce(
       if (phase.kind !== 'rest' || phase.endsAt === undefined || phase.pausedAt !== undefined || now < phase.endsAt) {
         return undefined;
       }
-      return { state: enterNext(state, phase.endsAt, phase.endsAt) };
+      return { state: afterRest(state, items, phase.endsAt, phase.endsAt) };
 
     case 'adjustRest':
       if (phase.kind !== 'rest' || phase.endsAt === undefined) return undefined;
@@ -194,7 +232,7 @@ export function reduce(
 
     case 'skipRest':
       if (phase.kind !== 'rest' || event.key !== state.current) return undefined;
-      return { state: enterNext(state, now) };
+      return { state: afterRest(state, items, now) };
 
     case 'draft':
       if (!pending) return undefined;
@@ -275,7 +313,7 @@ export function reduce(
     case 'adjust': {
       const target = items.find((candidate) => candidate.id === event.itemId);
       if (!target) return undefined;
-      const changed = changeItem(target, { restSec: event.restSec, workSec: event.workSec });
+      let changed = changeItem(target, { restSec: event.restSec, workSec: event.workSec });
       // Inside a superset only the last of each round rests.
       const steps = state.steps.map((s) =>
         s.itemId !== target.id || state.done.includes(s.key) || (s.restSec === 0 && target.supersetGroup)
@@ -291,9 +329,24 @@ export function reduce(
       if (phase.kind === 'rest' && phase.endsAt !== undefined && lastDone?.itemId === target.id) {
         next = { ...phase, endsAt: phase.since + event.restSec * 1000 };
       }
+      let adjusted: RunnerState = { ...state, steps, phase: next };
+      if (event.sets !== undefined) {
+        const resized = resize(adjusted, target.id, event.sets, event.restSec);
+        adjusted = refresh(resized.state, now);
+        changed = { ...changed, sets: resized.sets };
+      }
       return {
-        state: { ...state, steps, phase: next },
+        state: adjusted,
         items: items.map((candidate) => (candidate === target ? changed : candidate)),
+      };
+    }
+
+    case 'autoStart': {
+      const target = items.find((candidate) => candidate.id === event.itemId);
+      if (!target) return undefined;
+      return {
+        state,
+        items: items.map((candidate) => (candidate === target ? { ...candidate, autoStart: event.on } : candidate)),
       };
     }
 
@@ -337,6 +390,7 @@ export function cleanValues(values: LogValues, units: Units): LogValues & { weig
     ...(values.durationSec !== undefined && { durationSec: values.durationSec }),
     ...(values.distance !== undefined && { distance: values.distance }),
     ...(note && { note }),
+    ...(values.nextTime && { nextTime: values.nextTime }),
   };
 }
 

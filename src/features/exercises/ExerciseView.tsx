@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Markdown } from '../../components/Markdown';
 import { ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { effectiveWorkSec } from '../../core/defaults';
@@ -6,13 +6,19 @@ import { TRACKING_LABELS } from '../../core/exercise';
 import { formatRoute } from '../../core/route';
 import { safeWebUrl } from '../../core/url';
 import { setArchived } from '../../db/exercises';
+import { exerciseHistory } from '../../db/sessions';
 import { loadPlan } from '../../db/templates';
+import { formatSet, lastReminder, lastSessionLogs, NEXT_TIME_LABELS } from '../../core/prefill';
 import { useLiveQuery } from '../../db/useLiveQuery';
 
 export function ExerciseView({ id }: { id: string }) {
   const { data: plan, error } = useLiveQuery(loadPlan);
   const data = plan?.exercises;
   const [actionError, setActionError] = useState('');
+  const historyQuery = useCallback(() => exerciseHistory(id), [id]);
+  const { data: history } = useLiveQuery(historyQuery);
+  const last = lastSessionLogs(history ?? []);
+  const reminder = lastReminder(last);
   const back = { route: { name: 'exercises' }, label: 'Exercises' } as const;
   const exercise = data?.find((candidate) => candidate.id === id);
 
@@ -66,6 +72,17 @@ export function ExerciseView({ id }: { id: string }) {
               {other.name}{other.archived && ' (archived)'}
             </a>
           ))}
+        </section>
+      )}
+      {last.length > 0 && (
+        <section className="space-y-1 rounded-2xl bg-slate-900 p-4">
+          <h2 className="font-semibold">Last time</h2>
+          {last.map((log) => (
+            <p key={log.id} className="text-slate-300">
+              Set {log.setIndex + 1}: {formatSet(log)}{log.note && ` — ${log.note}`}
+            </p>
+          ))}
+          {reminder && <p className="font-semibold text-amber-300">Next time: {NEXT_TIME_LABELS[reminder]}</p>}
         </section>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-slate-800 pt-4 text-sm">

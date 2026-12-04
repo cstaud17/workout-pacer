@@ -55,7 +55,7 @@ export function PhoneTest({ mode }: { mode: SoundMode }) {
   return (
     <>
       {error && <ErrorNote>{error}</ErrorNote>}
-      <button type="button" className={secondaryButton} onClick={play}>Play beep</button>
+      <button type="button" className={secondaryButton} onClick={() => void unlockSound(mode).then(play)}>Play beep</button>
       <button type="button" className={secondaryButton} disabled={beepAt !== undefined} onClick={startDelayed}>
         {beepAt === undefined ? 'Beep in 10 seconds' : `Beep in ${Math.max(0, Math.ceil((beepAt - now) / 1000))} s`}
       </button>

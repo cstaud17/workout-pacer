@@ -1,5 +1,5 @@
 import { toYards, convertWeight } from './units';
-import type { LogValues, SetLog, TemplateItem, TrackingType, Units } from './types';
+import type { LogValues, NextTime, SetLog, TemplateItem, TrackingType, Units } from './types';
 
 /** The most recent session's logs, in set order. Pass only logs from completed sessions. */
 export function lastSessionLogs(history: SetLog[], itemId?: string): SetLog[] {
@@ -47,6 +47,13 @@ export function prefill({ history, today, item, setIndex, tracking, units, weigh
     if (distance !== undefined) values.distance = distance;
   }
   return values;
+}
+
+export const NEXT_TIME_LABELS = { up: 'go heavier', same: 'stay the same', down: 'go lighter' } as const;
+
+/** The reminder left last time, if any. */
+export function lastReminder(logs: SetLog[]): NextTime | undefined {
+  return [...logs].reverse().find((log) => log.nextTime)?.nextTime;
 }
 
 /** e.g. "185 lb × 8", "20 s", "40 yd · 50 lb" */

@@ -69,6 +69,11 @@ export function SettingsScreen() {
               apply={() => applyEverywhere('work', data.defaultWorkSec)}
             />
             <Switch label="Timers" on={data.timersEnabled} onChange={(timersEnabled) => save({ timersEnabled })} />
+            <Switch
+              label="Start set timers when rest ends"
+              on={data.autoStart ?? false}
+              onChange={(autoStart) => save({ autoStart })}
+            />
             <Switch label="Sound" on={data.sound} onChange={(sound) => save({ sound })} />
             {data.sound && (
               <Field label="Beep">

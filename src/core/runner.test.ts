@@ -253,3 +253,39 @@ test('adjusting another exercise leaves the running timer alone', () => {
   expect(result.state.phase).toEqual(resting.phase);
   expect(reduce(resting, { type: 'adjust', itemId: 'zz', restSec: 5, workSec: 0 }, 1, items)).toBeUndefined();
 });
+
+test('the number of sets can change mid-workout without losing finished ones', () => {
+  const items = [A, B];
+  let s = go(start(items), done('a:0'), 0, items);
+  let r = reduce(s, { type: 'adjust', itemId: 'a', restSec: 60, workSec: 0, sets: 4 }, 1, items)!;
+  expect(r.state.steps.map((x) => x.key)).toEqual(['a:0', 'a:1', 'a:2', 'a:3', 'b:0']);
+  expect(r.items![0]!.sets).toBe(4);
+  r = reduce(s, { type: 'adjust', itemId: 'a', restSec: 60, workSec: 0, sets: 0 }, 1, items)!;
+  expect(r.state.steps.map((x) => x.key)).toEqual(['a:0', 'b:0']);
+  expect(r.items![0]!.sets).toBe(1);
+  expect(r.state.current).toBe('b:0');
+  s = go(s, { type: 'skipRest', key: 'a:1' }, 2, items);
+  r = reduce(s, { type: 'adjust', itemId: 'a', restSec: 60, workSec: 0, sets: 1 }, 3, items)!;
+  expect(r.state.steps.map((x) => x.key)).toEqual(['a:0', 'a:1', 'b:0']);
+});
+
+test('a set timer can start by itself when rest ends', () => {
+  const C = item('c', { workSec: 45, autoStart: true });
+  const D = item('d', { workSec: 45 });
+  const types = { 'ex-c': 'reps', 'ex-d': 'reps' } as const;
+  let s = startRunner([C, D], types, true, 0);
+  s = go(s, done('c:0'), 0, [C, D]);
+  expect(go(s, { type: 'tick' }, 70_000, [C, D]).phase).toEqual({ kind: 'work', since: 60_000, endsAt: 105_000, side: 1 });
+  expect(go(s, { type: 'skipRest', key: 'c:1' }, 5_000, [C, D]).phase).toMatchObject({ kind: 'work', endsAt: 50_000 });
+  const manual = reduce(s, { type: 'autoStart', itemId: 'c', on: false }, 1, [C, D])!;
+  expect(go(manual.state, { type: 'tick' }, 70_000, manual.items!).phase.kind).toBe('ready');
+  const byDefault = startRunner([D], types, true, 0, true);
+  const resting = go(go(byDefault, { type: 'start', key: 'd:0' }, 0, [D]), done('d:0'), 1, [D]);
+  expect(go(resting, { type: 'tick' }, 61_000, [D]).phase.kind).toBe('work');
+  const noTimers = go(startRunner([C], types, false, 0), done('c:0'), 0, [C]);
+  expect(go(noTimers, { type: 'skipRest', key: 'c:1' }, 1, [C]).phase.kind).toBe('work');
+});
+
+test('a reminder for next time is kept with the set', () => {
+  expect(cleanValues({ reps: 5, nextTime: 'up' }, 'lb')).toEqual({ reps: 5, nextTime: 'up' });
+});

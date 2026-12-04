@@ -12,6 +12,7 @@ import {
 import type { Exercise, Template } from '../../core/types';
 import { loadPlan, saveTemplate, type Plan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
+import { Stepper } from '../../components/Stepper';
 import { ExercisePicker } from './ExercisePicker';
 
 const workoutsBack = { route: { name: 'workouts' }, label: 'Workouts' } as const;
@@ -200,12 +201,17 @@ function ItemCard({ item, exercise, error, first, last, onChange, onMove, onRemo
           : <span className="text-red-400">{result.error}</span>}
       </p>
       {error && !('item' in result) && <p role="alert" className="sr-only">{name}: {error}</p>}
+      <Stepper
+        label="Sets"
+        value={/^\d+$/.test(item.sets) ? Number(item.sets) : undefined}
+        step={1}
+        onChange={(sets) => onChange({ sets: sets === undefined ? '' : String(Math.max(1, Math.min(20, sets))) })}
+      />
       <OrderButtons name={name} first={first} last={last} onMove={onMove} onRemove={onRemove} />
       <details>
         <summary className={summaryClass}>Sets, reps, timer and rest</summary>
         <div className="space-y-4 pt-2">
           <div className="grid grid-cols-2 gap-3">
-            {numberField('Sets', 'sets')}
             {numberField('Rest (seconds)', 'restSec')}
             {usesReps(type) && numberField('Min reps', 'repMin')}
             {usesReps(type) && numberField('Max reps', 'repMax')}

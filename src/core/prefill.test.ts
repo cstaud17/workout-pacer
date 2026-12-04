@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatSet, lastSessionLogs, prefill } from './prefill';
+import { formatSet, lastReminder, lastSessionLogs, prefill } from './prefill';
 import type { SetLog, TemplateItem } from './types';
 
 const log = (over: Partial<SetLog>): SetLog => ({
@@ -47,4 +47,9 @@ test('formats sets', () => {
   expect(formatSet({ durationSec: 20 })).toBe('20 s');
   expect(formatSet({ distance: 36.576, weight: 50, weightUnit: 'lb' })).toBe('40 yd · 50 lb');
   expect(formatSet({})).toBe('Done');
+});
+
+test('finds the latest reminder', () => {
+  expect(lastReminder([log({ nextTime: 'up' }), log({ setIndex: 1, nextTime: 'down' })])).toBe('down');
+  expect(lastReminder([log({})])).toBeUndefined();
 });

@@ -134,6 +134,7 @@ TemplateItem {
   restSec: number;
   priority: 'core' | 'optional';
   supersetGroup?: string;    // items sharing a group alternate
+  autoStart?: boolean;       // set timer starts when rest ends
 }
 
 RunnerState {                  // everything needed to resume; see src/core/runner.ts
@@ -167,10 +168,11 @@ SetLog {
   reps?: number; durationSec?: number;
   distance?: number;         // always meters
   rir?: number; note?: string;
+  nextTime?: 'up' | 'same' | 'down';   // reminder for next time
   completedAt: number;
 }
 
-Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; sound: boolean; soundMode?: 'mix' | 'loud'; vibrate: boolean; defaultRestSec: number; defaultWorkSec: number; lastBackupAt?: number; }
+Settings { id: 'settings'; units: 'lb' | 'kg'; weightStep: number; timersEnabled: boolean; autoStart?: boolean; sound: boolean; soundMode?: 'mix' | 'loud'; vibrate: boolean; defaultRestSec: number; defaultWorkSec: number; lastBackupAt?: number; }
 ```
 
 The implemented types are in `src/core/types.ts`; keep this section in sync with them.

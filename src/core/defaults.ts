@@ -12,10 +12,14 @@ export interface ItemChange {
   restSec?: number;
   /** 0 removes the timer. */
   workSec?: number;
+  sets?: number;
+  autoStart?: boolean;
 }
 
-export function changeItem(item: TemplateItem, { restSec, workSec }: ItemChange): TemplateItem {
+export function changeItem(item: TemplateItem, { restSec, workSec, sets, autoStart }: ItemChange): TemplateItem {
   const next = { ...item };
+  if (sets !== undefined) next.sets = sets;
+  if (autoStart !== undefined) next.autoStart = autoStart;
   if (restSec !== undefined) next.restSec = restSec;
   if (workSec !== undefined) {
     if (workSec > 0) next.workSec = workSec;

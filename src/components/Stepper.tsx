@@ -6,10 +6,12 @@ interface StepperProps {
   step: number;
   decimals?: boolean;
   onChange: (value: number | undefined) => void;
+  /** Shows a × that takes this measurement out of the log. */
+  onRemove?: () => void;
 }
 
 /** Big − and + with a number that can also be typed. */
-export function Stepper({ label, value, step, decimals, onChange }: StepperProps) {
+export function Stepper({ label, value, step, decimals, onChange, onRemove }: StepperProps) {
   const [typed, setTyped] = useState<string>();
   const button = 'min-h-14 min-w-14 rounded-2xl bg-slate-800 text-2xl font-bold active:bg-slate-700';
 
@@ -20,7 +22,19 @@ export function Stepper({ label, value, step, decimals, onChange }: StepperProps
 
   return (
     <div role="group" aria-label={label}>
-      <p className="pb-1 text-sm font-medium text-slate-300">{label}</p>
+      <div className={`flex items-center justify-between ${onRemove ? '' : 'pb-1'}`}>
+        <p className="text-sm font-medium text-slate-300">{label}</p>
+        {onRemove && (
+          <button
+            type="button"
+            aria-label={`Remove ${label}`}
+            className="-mr-2 flex min-h-12 min-w-12 items-center justify-center text-xl text-slate-400"
+            onClick={onRemove}
+          >
+            ×
+          </button>
+        )}
+      </div>
       <div className="flex gap-2">
         <button type="button" aria-label={`Less ${label}`} className={button} onClick={() => bump(-step)}>−</button>
         <input
