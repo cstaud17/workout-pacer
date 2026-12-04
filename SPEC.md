@@ -113,6 +113,7 @@ Exercise {
   alternativeIds: string[];
   defaultRestSec: number;
   defaultWorkSec?: number;   // countdown per set; 0 = none, absent = app default
+  warmup?: boolean;          // added to workouts as a warm-up
   archived: boolean;
 }
 
@@ -135,6 +136,7 @@ TemplateItem {
   priority: 'core' | 'optional';
   supersetGroup?: string;    // items sharing a group alternate
   autoStart?: boolean;       // set timer starts when rest ends
+  warmup?: boolean;          // listed first; sets logged as warm-ups
 }
 
 RunnerState {                  // everything needed to resume; see src/core/runner.ts

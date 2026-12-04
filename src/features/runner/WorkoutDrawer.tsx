@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Drawer } from '../../components/Drawer';
 import { ErrorNote, primaryButton, secondaryButton } from '../../components/ui';
 import { formatSet } from '../../core/prefill';
+import { findStep } from '../../core/runner';
+import { supersetLabels } from '../../core/structure';
 import { formatTarget } from '../../core/template';
 import type { LogValues, RunnerState, SetLog } from '../../core/types';
 import { editLog, type RunnerAction, type RunnerData } from '../../db/sessions';
@@ -19,6 +21,8 @@ interface WorkoutDrawerProps {
 /** Everything that isn't the current set: skip, add, fix, end. */
 export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }: WorkoutDrawerProps) {
   const [editing, setEditing] = useState<SetLog>();
+  const labels = supersetLabels(data.session.plannedItems);
+  const currentItem = findStep(state, state.current)?.itemId;
   const names = new Map(data.exercises.map((exercise) => [exercise.id, exercise.name]));
   const small = `${secondaryButton} !min-h-12 !px-2 !text-base`;
 
@@ -44,7 +48,11 @@ export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }:
           const logs = data.logs.filter((log) => log.itemId === item.id).sort((a, b) => a.setIndex - b.setIndex);
           return (
             <li key={item.id} className="space-y-2 rounded-2xl bg-slate-950 p-3">
-              <p className="break-words font-semibold">{names.get(item.exerciseId) ?? 'Missing exercise'}</p>
+              <p className="break-words font-semibold">
+                {labels[item.id] && <span className="mr-2 text-emerald-300">{labels[item.id]}</span>}
+                {names.get(item.exerciseId) ?? 'Missing exercise'}
+                {item.warmup && <span className="text-sm font-normal text-slate-400"> · warm-up</span>}
+              </p>
               <p className="text-sm text-slate-400">
                 {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')} · {doneCount} of {steps.length} done{skipped && ' · skipped'}
               </p>
@@ -53,7 +61,7 @@ export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }:
                   Set {log.setIndex + 1}: {formatSet(log)} ✎
                 </button>
               ))}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   className={small}
@@ -64,6 +72,17 @@ export function WorkoutDrawer({ data, state, onAct, onEnd, onDiscard, onClose }:
                 </button>
                 <button type="button" className={small} onClick={() => onAct({ type: 'addSet', itemId: item.id })}>
                   Add set
+                </button>
+                <button
+                  type="button"
+                  className={small}
+                  disabled={doneCount === steps.length || item.id === currentItem}
+                  onClick={() => {
+                    onAct({ type: 'doNext', itemId: item.id });
+                    onClose();
+                  }}
+                >
+                  Do next
                 </button>
               </div>
             </li>

@@ -31,6 +31,7 @@ export interface ExerciseDraft {
   defaultRestSec: string;
   /** Blank means no timer. */
   defaultWorkSec: string;
+  warmup: boolean;
 }
 
 export type ExerciseFields = Omit<Exercise, 'id' | 'archived'>;
@@ -48,6 +49,7 @@ export function emptyDraft(restSec = DEFAULT_REST_SEC, workSec = DEFAULT_WORK_SE
     cues: '',
     referenceUrl: '',
     alternativeIds: [],
+    warmup: false,
     defaultRestSec: String(restSec),
     defaultWorkSec: workSec > 0 ? String(workSec) : '',
   };
@@ -63,6 +65,7 @@ export function toDraft(exercise: Exercise, defaultWorkSec = DEFAULT_WORK_SEC): 
     cues: exercise.cues,
     referenceUrl: exercise.referenceUrl ?? '',
     alternativeIds: exercise.alternativeIds,
+    warmup: exercise.warmup ?? false,
     defaultRestSec: String(exercise.defaultRestSec),
     defaultWorkSec: workSec > 0 ? String(workSec) : '',
   };
@@ -131,6 +134,7 @@ export function validateDraft(draft: ExerciseDraft, existing: Exercise[], id?: s
       cues: draft.cues.trim(),
       ...(referenceUrl && { referenceUrl }),
       alternativeIds: draft.alternativeIds.filter((alternativeId) => alternativeId !== id),
+      ...(draft.warmup && { warmup: true }),
       defaultRestSec,
       defaultWorkSec,
     },

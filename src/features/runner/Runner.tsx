@@ -6,6 +6,7 @@ import { useWakeLock } from '../../components/useWakeLock';
 import { formatSet, lastReminder, lastSessionLogs, NEXT_TIME_LABELS } from '../../core/prefill';
 import { canPause, findStep, pausedOr, startIsOptional, startsAutomatically } from '../../core/runner';
 import { formatRoute } from '../../core/route';
+import { supersetLabels } from '../../core/structure';
 import { formatTarget, formatTiming } from '../../core/template';
 import { dueAlert, formatClock, secondsLeft } from '../../core/timer';
 import type { LogValues, PendingLog, RunnerState, SetLog } from '../../core/types';
@@ -185,9 +186,13 @@ function ActiveRunner({ data, state, ending }: ActiveRunnerProps) {
   const paused = 'pausedAt' in phase && phase.pausedAt !== undefined;
   const left = 'endsAt' in phase && phase.endsAt !== undefined ? secondsLeft(phase.endsAt, clock) : undefined;
   const elapsed = formatClock((clock - phase.since) / 1000);
+  const groupLabels = supersetLabels(session.plannedItems);
   const itemSets = state.steps.filter((other) => other.itemId === item?.id);
   const setLabel = step && item && (
-    <>Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')}</>
+    <>
+      {item.warmup && 'Warm-up · '}
+      {groupLabels[item.id] && `${groupLabels[item.id]} · `}
+      Set {itemSets.indexOf(step) + 1} of {itemSets.length} · {formatTarget(item, state.tracking[item.exerciseId] ?? 'weight_reps')}</>
   );
   const startable = item !== undefined && state.timersEnabled && item.workSec !== undefined;
   const auto = item !== undefined && startsAutomatically(state, item);

@@ -20,3 +20,9 @@ test('formats whole minutes', () => {
   expect(formatEstimate([{ sets: 3, repMin: 8, repMax: 12, restSec: 90 }])).toBe('about 5 min');
   expect(formatEstimate([])).toBe('about 1 min');
 });
+
+test('a superset rests once per round', () => {
+  const a = { sets: 3, workSec: 30, restSec: 0, supersetGroup: 'g' };
+  const b = { sets: 3, workSec: 30, restSec: 90, supersetGroup: 'g' };
+  expect(estimateSec([a, b])).toBe(6 * 30 + 2 * 90);
+});

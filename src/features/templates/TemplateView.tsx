@@ -3,6 +3,7 @@ import { leaveForm, navigate } from '../../components/navigation';
 import { cardClass, ErrorNote, primaryButton, Screen, secondaryButton } from '../../components/ui';
 import { formatEstimate } from '../../core/estimate';
 import { formatRoute } from '../../core/route';
+import { supersetLabels } from '../../core/structure';
 import { formatTarget, formatTiming } from '../../core/template';
 import { copyTemplate, deleteTemplate, loadPlan, setTemplateArchived } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
@@ -21,6 +22,8 @@ export function TemplateView({ id }: { id: string }) {
     );
   }
 
+  const labels = supersetLabels(template.items);
+  const hasWarmups = template.items.some((item) => item.warmup);
   const exercises = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
   const run = (action: Promise<void>) => {
     setActionError('');
@@ -46,12 +49,15 @@ export function TemplateView({ id }: { id: string }) {
       {actionError && <ErrorNote>{actionError}</ErrorNote>}
       <p className="text-slate-300">{formatEstimate(template.items)}</p>
       <ol className="space-y-2">
-        {template.items.map((item) => {
+        {template.items.map((item, i) => {
           const exercise = exercises.get(item.exerciseId);
+          const startsPart = hasWarmups && (i === 0 || Boolean(template.items[i - 1]!.warmup) !== Boolean(item.warmup));
           return (
-            <li key={item.id}>
+            <li key={item.id} className="space-y-2">
+              {startsPart && <h2 className="pt-2 font-semibold">{item.warmup ? 'Warm-up' : 'Workout'}</h2>}
               <a href={formatRoute({ name: 'exercise', id: item.exerciseId })} className={cardClass}>
                 <span className="block break-words font-semibold">
+                  {labels[item.id] && <span className="mr-2 text-emerald-300">{labels[item.id]}</span>}
                   {exercise?.name ?? 'Missing exercise'}
                   {exercise?.archived && <span className="text-sm text-amber-300"> Archived</span>}
                 </span>

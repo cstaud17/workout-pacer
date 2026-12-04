@@ -289,3 +289,25 @@ test('a set timer can start by itself when rest ends', () => {
 test('a reminder for next time is kept with the set', () => {
   expect(cleanValues({ reps: 5, nextTime: 'up' }, 'lb')).toEqual({ reps: 5, nextTime: 'up' });
 });
+
+test('do next brings an exercise forward without losing the set under way', () => {
+  const C = item('c', { sets: 1 });
+  const items = [A, B, C];
+  const ready = start(items);
+  expect(go(ready, { type: 'doNext', itemId: 'c' }, 1, items)).toMatchObject({ current: 'c:0', phase: { kind: 'ready' } });
+  const working = go(ready, { type: 'start', key: 'a:0' }, 1, items);
+  const moved = go(working, { type: 'doNext', itemId: 'c' }, 2, items);
+  expect(moved.steps.map((s) => s.key)).toEqual(['a:0', 'c:0', 'a:1', 'b:0']);
+  expect(moved).toMatchObject({ current: 'a:0', phase: { kind: 'work' } });
+  const resting = go(working, done('a:0'), 3, items);
+  expect(go(resting, { type: 'doNext', itemId: 'b' }, 4, items)).toMatchObject({ current: 'b:0', phase: { kind: 'rest' } });
+  const skipped = go(ready, { type: 'skipItem', itemId: 'c' }, 1, items);
+  expect(go(skipped, { type: 'doNext', itemId: 'c' }, 2, items)).toMatchObject({ current: 'c:0', skipped: [] });
+  expect(reduce(go(go(ready, done('a:0'), 1, items), { type: 'skipRest', key: 'a:1' }, 2, items), { type: 'doNext', itemId: 'zz' }, 3, items)).toBeUndefined();
+});
+
+test('warm-up sets are logged as warm-ups', () => {
+  const W = item('w', { warmup: true });
+  const session = { id: 's', startedAt: 0, plannedItems: [W], status: 'active' as const, runnerState: start([W]) };
+  expect(makeLog(session, { key: 'w:0', doneAt: 1, values: {} }, 'lb')?.type).toBe('warmup');
+});

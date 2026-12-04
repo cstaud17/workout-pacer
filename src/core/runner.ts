@@ -29,7 +29,9 @@ export type RunnerEvent =
   /** New timing for one exercise from now on, including a timer that is running for it. 0 removes the set timer. */
   | { type: 'adjust'; itemId: string; restSec: number; workSec: number; sets?: number }
   /** Whether this exercise's set timer starts by itself when rest ends. */
-  | { type: 'autoStart'; itemId: string; on: boolean };
+  | { type: 'autoStart'; itemId: string; on: boolean }
+  /** Brings an exercise (with its superset) forward to go next. */
+  | { type: 'doNext'; itemId: string };
 
 export interface RunnerResult {
   state: RunnerState;
@@ -274,6 +276,33 @@ export function reduce(
         state: refresh({ ...state, skipped: state.skipped.filter((id) => id !== event.itemId) }, now),
       };
 
+    case 'doNext': {
+      const target = items.find((candidate) => candidate.id === event.itemId);
+      if (!target) return undefined;
+      const together = new Set(
+        items
+          .filter((candidate) => candidate.id === target.id || (target.supersetGroup && candidate.supersetGroup === target.supersetGroup))
+          .map((candidate) => candidate.id),
+      );
+      // A set under way finishes first; otherwise the moved exercise goes now.
+      const inProgress = phase.kind === 'work' ? state.current : undefined;
+      const moving = state.steps.filter(
+        (s) => together.has(s.itemId) && !state.done.includes(s.key) && s.key !== inProgress,
+      );
+      if (moving.length === 0) return undefined;
+      const others = state.steps.filter((s) => !moving.includes(s));
+      const anchor = inProgress ?? nextKey(state);
+      let at = anchor === undefined ? others.length : others.findIndex((s) => s.key === anchor);
+      if (inProgress !== undefined) at += 1;
+      if (at < 0) at = others.length;
+      const steps = [...others.slice(0, at), ...moving, ...others.slice(at)];
+      const skipped = state.skipped.filter((id) => !together.has(id));
+      const moved: RunnerState = { ...state, steps, skipped };
+      if (phase.kind === 'ready') return { state: enterNext(moved, now) };
+      if (phase.kind === 'rest') return { state: { ...moved, current: nextKey(moved) } };
+      return { state: refresh(moved, now) };
+    }
+
     case 'addSet': {
       const own = state.steps.filter((s) => s.itemId === event.itemId);
       const target = items.find((candidate) => candidate.id === event.itemId);
@@ -375,7 +404,7 @@ export function makeLog(
     exerciseId: item.exerciseId,
     itemId: item.id,
     setIndex: step.setIndex,
-    type: 'working',
+    type: item.warmup ? 'warmup' : 'working',
     completedAt: save.doneAt,
     ...cleanValues(save.values, units),
   };

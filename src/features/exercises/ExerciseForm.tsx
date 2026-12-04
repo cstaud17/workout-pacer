@@ -153,6 +153,15 @@ function LoadedForm({ exercise, plan }: LoadedFormProps) {
           Also change it in: {usedIn.map((template) => template.name).join(', ')}
         </label>
       )}
+      <label className="flex min-h-12 items-center gap-3">
+        <input
+          type="checkbox"
+          className="size-6 shrink-0 accent-emerald-500"
+          checked={draft.warmup}
+          onChange={(e) => set({ warmup: e.target.checked })}
+        />
+        Usually a warm-up (added to workouts as one)
+      </label>
       <Field label="Video / reference link" error={errors.referenceUrl}>
         <input
           className={inputClass}

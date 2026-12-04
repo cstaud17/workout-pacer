@@ -8,6 +8,7 @@ import { formatRoute } from '../../core/route';
 import { findNext } from '../../core/split';
 import { formatTarget } from '../../core/template';
 import { getActiveSession, startSession } from '../../db/sessions';
+import { supersetLabels } from '../../core/structure';
 import { setNextIndex } from '../../db/splits';
 import { loadPlan } from '../../db/templates';
 import { useLiveQuery } from '../../db/useLiveQuery';
@@ -22,6 +23,9 @@ export function Home() {
   const tracking = new Map(data?.exercises.map((exercise) => [exercise.id, exercise.trackingType]));
   const trackingOf = (id: string) => tracking.get(id) ?? 'weight_reps';
   const templates = new Map(data?.templates.map((template) => [template.id, template]));
+
+  const warmups = next?.template.items.filter((item) => item.warmup) ?? [];
+  const labels = supersetLabels(next?.template.items ?? []);
 
   const changeNext = (index: number) => {
     if (!next) return;
@@ -71,9 +75,17 @@ export function Home() {
               {next.split.name} · {formatEstimate(next.template.items)}
             </p>
             <ol className="space-y-1 rounded-2xl bg-slate-900 p-4">
-              {next.template.items.map((item) => (
+              {warmups.length > 0 && (
+                <li className="text-slate-400">
+                  Warm-up: {warmups.length} {warmups.length === 1 ? 'exercise' : 'exercises'}
+                </li>
+              )}
+              {next.template.items.filter((item) => !item.warmup).map((item) => (
                 <li key={item.id} className="flex justify-between gap-4">
-                  <span className="min-w-0 break-words">{exerciseNames.get(item.exerciseId) ?? 'Missing exercise'}</span>
+                  <span className="min-w-0 break-words">
+                    {labels[item.id] && <span className="mr-2 text-emerald-300">{labels[item.id]}</span>}
+                    {exerciseNames.get(item.exerciseId) ?? 'Missing exercise'}
+                  </span>
                   <span className="shrink-0 text-sm text-slate-400">{formatTarget(item, trackingOf(item.exerciseId))}</span>
                 </li>
               ))}

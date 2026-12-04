@@ -21,6 +21,8 @@ export interface Exercise {
   defaultRestSec: number;
   /** Countdown for one set. 0 means none; absent means the app's default. */
   defaultWorkSec?: number;
+  /** Added to workouts as a warm-up. */
+  warmup?: boolean;
   archived: boolean;
 }
 
@@ -53,6 +55,8 @@ export interface TemplateItem {
   supersetGroup?: string;
   /** The set timer starts by itself when rest ends; absent means the workout's default. */
   autoStart?: boolean;
+  /** Listed first; its sets are logged as warm-ups. */
+  warmup?: boolean;
 }
 
 export interface Template {

@@ -43,7 +43,7 @@ const units = oneOf('lb', 'kg');
 const item = shape({
   id, exerciseId: id, sets: positive, repMin: optional(amount), repMax: optional(amount),
   workSec: optional(amount), distance: optional(amount), perSide: optional(flag), restSec: amount,
-  priority: oneOf('core', 'optional'), supersetGroup: optional(text), autoStart: optional(flag),
+  priority: oneOf('core', 'optional'), supersetGroup: optional(text), autoStart: optional(flag), warmup: optional(flag),
 });
 
 const values = shape({
@@ -75,7 +75,7 @@ const TABLES: Record<keyof BackupData, Check> = {
     id, name: text, muscleGroups: listOf(text), equipment: optional(text),
     trackingType, cues: text,
     referenceUrl: optional(text), alternativeIds: listOf(id), defaultRestSec: amount,
-    defaultWorkSec: optional(amount), archived: flag,
+    defaultWorkSec: optional(amount), warmup: optional(flag), archived: flag,
   }),
   splits: shape({ id, name: text, templateIds: listOf(id), nextIndex: whole, active: flag, archived: flag }),
   templates: shape({ id, name: text, items: listOf(item), archived: flag }),

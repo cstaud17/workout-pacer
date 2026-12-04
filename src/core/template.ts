@@ -19,6 +19,7 @@ export interface ItemDraft {
   perSide: boolean;
   priority: Priority;
   supersetGroup?: string;
+  warmup?: boolean;
 }
 
 export type TemplateFields = Pick<Template, 'name' | 'items'>;
@@ -51,6 +52,7 @@ export function newItemDraft(exercise: Exercise, id: string, defaultWorkSec: num
     restSec: String(exercise.defaultRestSec),
     perSide: suggestion?.perSide ?? false,
     priority: 'core',
+    ...(exercise.warmup && { warmup: true }),
   };
 }
 
@@ -67,6 +69,7 @@ export function toItemDraft(item: TemplateItem): ItemDraft {
     perSide: item.perSide ?? false,
     priority: item.priority,
     ...(item.supersetGroup && { supersetGroup: item.supersetGroup }),
+    ...(item.warmup && { warmup: true }),
   };
 }
 
@@ -122,6 +125,7 @@ export function parseItem(draft: ItemDraft, type: TrackingType): { item: Templat
       restSec,
       priority: draft.priority,
       ...(draft.supersetGroup && { supersetGroup: draft.supersetGroup }),
+      ...(draft.warmup && { warmup: true }),
     },
   };
 }
